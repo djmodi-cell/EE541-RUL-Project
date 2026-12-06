@@ -51,4 +51,38 @@ The convolution across the channel axis follows the suggested image-like formula
 
 ## Results
 
-Pending execution.
+Run: `exploratory_2dcnn_7246ea97_20261206T223059Z`
+
+Evidence: `/content/drive/MyDrive/EE541_Project/online_runs/exploratory_2dcnn_7246ea97_20261206T223059Z`
+
+The validation fit reached the predeclared 60-epoch maximum. Its validation RMSE was 39.6194 and validation MAE was 29.4758. The final model was then refit on all 100 training engines for the same 60 epochs before official-test evaluation.
+
+### Official-test comparison
+
+| Measure | Selected model | W30 2D CNN | Better result |
+|---|---:|---:|---|
+| RMSE | 27.0372 | 35.8244 | Selected model |
+| MAE | 19.4619 | 27.5312 | Selected model |
+| Signed bias | +10.1010 | +19.5994 | Selected model; closer to zero |
+| NASA score | 23,868.65 | 162,706.94 | Selected model |
+| Within ±5 cycles | 27/100 | 12/100 | Selected model |
+| Within ±10 cycles | 43/100 | 26/100 | Selected model |
+| Within ±15 cycles | 56/100 | 35/100 | Selected model |
+| Within ±20 cycles | 63/100 | 46/100 | Selected model |
+| Within ±30 cycles | 76/100 | 62/100 | Selected model |
+| Within ±40 cycles | 87/100 | 78/100 | Selected model |
+| Within ±50 cycles | 91/100 | 82/100 | Selected model |
+
+The 2D CNN's median absolute test error was 21.8482 cycles. Its 75th-percentile error was 36.9018 cycles, and its worst error was 116.8336 cycles. It overpredicted RUL for 72 engines and underpredicted for 28, showing a strong unsafe-side positive bias.
+
+### Conclusion
+
+The hunch was not supported by this controlled run. The basic W30 2D CNN performed worse than the selected model on every reported official-test measure. Its RMSE was 32.5% higher and its MAE was 41.5% higher. Only 12 engines were within ±5 cycles, compared with 27 for the selected model.
+
+This does not prove that every convolutional model is unsuitable. It shows that this specific image-like 2D formulation did not help. A likely limitation is that a `3×3` filter assumes neighboring feature columns have meaningful local relationships, while the retained sensor order is a table convention rather than a physical spatial layout. The result supports retaining the simpler selected model instead of adding CNN complexity for its own sake.
+
+### Execution note
+
+The saved provenance reports PyTorch `2.14.1+cpu`; therefore, this run used Colab's CPU despite the notebook UI having previously shown a T4 runtime. The completed evidence remains valid, but the 795.8-second runtime should not be interpreted as GPU training speed.
+
+Because official test labels were already inspected before this hunch was proposed, this remains post-test exploratory evidence and does not replace the primary model's one-time test estimate.
