@@ -36,7 +36,7 @@ An underperforming or unstable run is still useful if it teaches us why a method
 
 | Phase | Purpose | Status | Evidence or next gate |
 | --- | --- | --- | --- |
-| 0 | Validate FD001, targets, split, normalization, windows, and metrics | Completed | Passed locally on December 6, 2026 |
+| 0 | Validate FD001, targets, split, normalization, windows, and metrics | Completed locally; remote replication queued | Passed from clean commit `14e3ea8`; Colab was still allocating a free T4 |
 | 1 | Establish constant, cycle-only, and sensor baselines | Ready | Define baseline hypotheses and decision rules before fitting |
 | 2 | Compare controlled neural architecture additions | Not started | Baselines must show a trustworthy reference |
 | 3 | Compare 30, 50, and 80-cycle windows | Not started | Select CNN depth first |
@@ -81,6 +81,8 @@ During Phase 0, the official test files may be read only to validate schema, eng
 - A standardized window therefore has shape `window length × 17 features`. The verified sample shapes are `30 × 17`, `50 × 17`, and `80 × 17`.
 - The 80 development-training engines produce 14,137 eligible 30-cycle windows, 12,537 eligible 50-cycle windows, and 10,137 eligible 80-cycle windows. The 20 validation engines produce 3,594, 3,194, and 2,594 windows respectively.
 - The complete machine-readable evidence is stored locally at `artifacts/phase0/data_profile.json`. The artifact directory is excluded from public Git tracking.
+- The clean local rerun recorded commit `14e3ea8fae2283dec42e5276a67890bce5e8205c`, Python 3.13.9, and `dirty: false` in the profile provenance.
+- The GitHub-hosted Colab runner loaded successfully and requested a T4. Colab remained in `Allocating runtime`, so no remote cell or Drive artifact was claimed as completed. We did not fall back to CPU. Remote Phase 0 replication remains pending free-GPU availability; this does not invalidate the completed local data checks.
 
 ### What Phase 0 taught us
 
