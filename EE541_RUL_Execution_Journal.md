@@ -575,6 +575,26 @@ The test early-life RMSE is lower than the Stage 6 early-life validation RMSE, b
 
 Raw predictions ranged from -24.61 to 205.66 cycles, with eight negative predictions. The predeclared raw-output rule is preserved. No clipping, seed replacement, or test-guided retraining is performed.
 
+#### Tangible engine-level accuracy
+
+The saved 100-engine prediction table was reanalyzed to express performance as counts rather than only aggregate metrics.
+
+| Absolute prediction error | Engines within threshold |
+|---|---:|
+| At most 5 cycles | 27 of 100 |
+| At most 10 cycles | 43 of 100 |
+| At most 15 cycles | 56 of 100 |
+| At most 20 cycles | 63 of 100 |
+| At most 30 cycles | 76 of 100 |
+| At most 40 cycles | 87 of 100 |
+| At most 50 cycles | 91 of 100 |
+
+The median engine was missed by 13.34 cycles. One quarter were within 4.68 cycles, while one quarter missed by more than 29.01 cycles. Nine engines missed by more than 50 cycles, and the worst miss was 98.66 cycles. Predictions were too high for 64 engines and too low for 36, confirming that the positive signed bias is broad rather than coming from one isolated outlier.
+
+Near failure, 12 of 25 engines were within five cycles and 20 of 25 were within ten; median absolute error was 5.26 cycles. In middle life, only 14 of 64 were within five and median error rose to 18.85 cycles. For the 11 early-life terminal cases, only one was within five and median error was 16.32 cycles.
+
+**Plain-language interpretation:** the model is useful for approximate maintenance-range estimation and is materially stronger near failure, but it is not a high-precision ±5-cycle predictor across the fleet. Large, mostly optimistic errors remain a material limitation.
+
 **Decision:** Stage 7 and the core experiment are complete. The official test set was evaluated once. Model selection remains closed.
 
 ## Plan-change log
