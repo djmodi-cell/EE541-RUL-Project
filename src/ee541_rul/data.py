@@ -269,6 +269,21 @@ def build_standardized_window(
     return tuple(window)
 
 
+def standardized_feature_vector(
+    record: CycleRecord,
+    retained_features: Sequence[str],
+    stats: StandardizationStats,
+) -> tuple[float, ...]:
+    """Return the standardized retained features for one cycle record."""
+
+    feature_indices = _feature_indices(retained_features)
+    return tuple(
+        (record.features[index] - stats.means[name])
+        / stats.standard_deviations[name]
+        for name, index in zip(retained_features, feature_indices)
+    )
+
+
 def eligible_window_count(
     grouped: Mapping[int, Sequence[CycleRecord]],
     engine_ids: Iterable[int],

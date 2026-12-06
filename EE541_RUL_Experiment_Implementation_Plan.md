@@ -82,6 +82,7 @@ These choices remain fixed unless a data-integrity check proves that they are in
 - **Initial neural recipe:** Adam, learning rate 0.001, batch size 64, no weight decay, fixed learning rate, early stopping, and a maximum of 100 epochs.
 - **Checkpoint rule:** save the epoch with the lowest validation RMSE.
 - **Comparison rule:** use the same split, target, features, normalization, eligible prediction endpoints, seed, training budget, and evaluation code unless the experiment explicitly changes one of them.
+- **Compute rule:** use CPU for data checks and small classical baselines. Neural code selects CUDA first, then another supported accelerator, then CPU. Every run records the actual device and whether mixed precision was used. CPU fallback is explicit, never silent.
 
 For window-length comparisons, evaluate all models on endpoints that have at least 80 observed cycles. This common-endpoint rule prevents the 30-cycle model from receiving easier or more numerous evaluation cases than the 80-cycle model.
 
@@ -106,11 +107,11 @@ This stage does not train a neural network.
 | --- | --- | --- | --- |
 | B0 | Training-target mean | How well does a constant prediction perform? | No optimization |
 | B1 | Cycle-only linear regression | How much can engine age explain by itself? | Very low |
-| B2 | Ridge regression on current retained features | Do current sensor values add evidence beyond age? | Very low |
+| B2 | Ridge regression on cycle plus current retained features | Do current sensor values add evidence beyond age? | Very low |
 
 Use the same validation engines and report RMSE, MAE, signed bias, and NASA score. B0 and B1 are controls, not serious final models.
 
-**Decision:** sensors show useful evidence if B2 improves both RMSE and MAE over B1 without materially worsening near-failure bias. If it does not, stop and audit preprocessing, target construction, and sensor behavior before building neural models.
+**Decision:** sensors show useful evidence if B2 improves both RMSE and MAE over B1 and its absolute near-failure bias is no more than 2 cycles worse than B1. If it does not, stop and audit preprocessing, target construction, and sensor behavior before building neural models.
 
 ## Stage 2: Explore architecture with controlled additions
 
@@ -122,6 +123,8 @@ Use the same validation engines and report RMSE, MAE, signed bias, and NASA scor
 | A4 | Two-block 1D CNN, 50-cycle window | Additional depth and receptive field | Is the second convolutional block justified? |
 
 Keep these networks compact. Use the same starting training recipe and seed. Do not tune each architecture independently before comparing them.
+
+For every model, preserve raw predictions and report their minimum, maximum, and number below zero. Primary metrics use the raw predictions. If neural models also produce physically impossible negative RUL values, add at most one controlled comparison using a nonnegative output function; do not silently clip predictions.
 
 **Decision rules:**
 

@@ -21,7 +21,14 @@ from ee541_rul.data import (  # noqa: E402
     make_engine_split,
     validate_trajectories,
 )
-from ee541_rul.metrics import mae, nasa_score, rmse, signed_bias  # noqa: E402
+from ee541_rul.metrics import (  # noqa: E402
+    mae,
+    metric_bundle,
+    metrics_by_rul_band,
+    nasa_score,
+    rmse,
+    signed_bias,
+)
 
 
 def record(unit_id: int, cycle: int, first_feature: float) -> CycleRecord:
@@ -78,6 +85,15 @@ class PhaseZeroTests(unittest.TestCase):
         self.assertAlmostEqual(signed_bias(actual, predicted), 0.5)
         expected_nasa = math.expm1(2.0 / 13.0) + math.expm1(3.0 / 10.0)
         self.assertAlmostEqual(nasa_score(actual, predicted), expected_nasa)
+
+    def test_metric_bundle_and_rul_bands_preserve_counts(self) -> None:
+        actual = [10.0, 40.0, 130.0]
+        predicted = [12.0, 38.0, 125.0]
+        self.assertEqual(metric_bundle(actual, predicted)["sample_count"], 3)
+        bands = metrics_by_rul_band(actual, predicted)
+        self.assertEqual(bands["near_failure_0_30"]["sample_count"], 1)
+        self.assertEqual(bands["middle_life_31_125"]["sample_count"], 1)
+        self.assertEqual(bands["early_life_above_125"]["sample_count"], 1)
 
 
 if __name__ == "__main__":

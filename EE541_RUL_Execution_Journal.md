@@ -28,7 +28,7 @@ An underperforming or unstable run is still useful if it teaches us why a method
 
 - **Local workspace:** authoritative source edits, tests, documentation, and Git history.
 - **GitHub:** public versioned source of truth for code. Data, credentials, checkpoints, and raw run folders remain excluded.
-- **Google Colab:** remote execution. Model-training scripts must stop if the required GPU is unavailable.
+- **Google Colab:** remote execution. Each neural run selects the strongest supported device that Colab actually provides and records the result. CPU fallback is allowed and must be explicit.
 - **Google Drive:** persistent FD001 data and unique run directories containing configurations, metrics, checkpoints, predictions, plots, logs, and conclusions.
 - **Synchronization rule:** edit locally, test, inspect the Git scope, commit and push, pull the exact commit in Colab, then record that commit with the run.
 
@@ -98,7 +98,15 @@ The Phase 0 gate passed. We may proceed to the three Stage 1 baselines. No neura
 
 ## Experiment log
 
-No model experiments have been run yet.
+### Stage 1 pre-run declaration
+
+- **B0 question:** How much error remains when every cycle receives the same mean training RUL?
+- **B1 hypothesis:** Cycle alone should improve over the constant prediction because older engines are generally closer to failure. It will remain limited because engines fail at different total lifetimes.
+- **B2 hypothesis:** Adding the 17 retained current-cycle channels to cycle should improve both RMSE and MAE because degradation measurements contain information that engine age alone cannot provide.
+- **Fair comparison:** All baselines use the same 80 training engines, 20 validation engines, linear RUL target, validation cycles, and metric code. No official test target is used.
+- **Decision rule:** Proceed to neural models only if B2 has lower RMSE and MAE than B1 and its absolute near-failure bias is no more than 2 cycles worse than B1.
+- **Prediction rule:** Baseline predictions are evaluated without clipping. Negative values, if any, are counted and interpreted rather than hidden.
+- **Compute choice:** These small scikit-learn regressions run on CPU. A GPU would add startup and data-transfer overhead without a meaningful speed benefit.
 
 ## Plan-change log
 
@@ -106,3 +114,5 @@ No model experiments have been run yet.
 | --- | --- | --- | --- |
 | December 6, 2026 | The project requires learning from evidence rather than executing a rigid checklist | Declared the implementation plan to be living; created this separate execution journal | Future changes must preserve or explicitly redefine fair-comparison controls |
 | December 6, 2026 | The verified workflow required one stable Drive data location before real runs | Set the Colab FD001 path to `MyDrive/EE541_Project/CMAPSSData/` | All remote phases will read the same three FD001 files; model comparisons are unaffected |
+| December 6, 2026 | The goal is to use the strongest free compute actually available rather than block on GPU allocation | Use CPU for data checks and classical baselines; neural code selects CUDA first and records any explicit CPU fallback | Device provenance becomes part of every run; fair comparisons must use the same device policy within a comparison |
+| December 6, 2026 | B2 must isolate the incremental contribution of sensors beyond age | Changed B2 from ridge on sensors alone to ridge on `cycle + current retained features` | B1 is now nested inside B2 conceptually, so the B1-to-B2 difference directly tests added sensor information |

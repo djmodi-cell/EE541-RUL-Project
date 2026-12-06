@@ -1,0 +1,13 @@
+{
+  "stage": "stage1_baselines",
+  "split_seed": 541,
+  "validation_fraction": 0.2,
+  "ridge_alpha": 1.0,
+  "near_failure_absolute_bias_tolerance_cycles": 2.0,
+  "prediction_clipping": "none",
+  "models": [
+    "B0_training_target_mean",
+    "B1_cycle_only_linear_regression",
+    "B2_ridge_cycle_plus_current_features"
+  ]
+}
