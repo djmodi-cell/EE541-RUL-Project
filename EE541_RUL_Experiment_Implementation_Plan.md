@@ -151,6 +151,8 @@ Add exactly one controlled candidate, `A2D`: three hidden layers, each width 32,
 
 **Decision:** select A2D only if it improves validation RMSE by at least 2%, increases MAE by no more than 1%, and increases absolute near-failure bias by no more than 2 cycles. Otherwise retain shallow A2. After this single comparison, close Stage 2 and proceed to the window study.
 
+**Executed depth-audit result:** retain shallow A2. A2D increased overall RMSE from 27.65 to 28.92 and MAE from 19.12 to 19.39. It improved near-failure RMSE from 9.40 to 7.28 and reduced negative predictions from 135 to 9, but its absolute near-failure bias increased from 2.23 to 5.58 cycles and its early-life RMSE increased from 41.06 to 46.95. It failed all three predeclared selection conditions. No additional depth variants will be trained.
+
 ## Stage 3: Test temporal window length
 
 Use the selected A2-family depth from the bounded audit and the unchanged starting training recipe. Use current-value, mean, and slope summaries. This tests whether 30, 50, or 80 cycles provide the most useful recent context without forcing a failed CNN architecture to continue.

@@ -38,8 +38,8 @@ An underperforming or unstable run is still useful if it teaches us why a method
 | --- | --- | --- | --- |
 | 0 | Validate FD001, targets, split, normalization, windows, and metrics | Completed locally; remote replication queued | Passed from clean commit `14e3ea8`; Colab was still allocating a free T4 |
 | 1 | Establish constant, cycle-only, and sensor baselines | Completed locally; Colab replication ready | Clean run from commit `e1af7b2`; B2 passed the predeclared gate |
-| 2 | Compare controlled neural architecture additions | Original comparison complete; one bounded A2 depth audit approved | CNN branch closed; compare shallow A2 with one deeper A2 candidate |
-| 3 | Compare 30, 50, and 80-cycle windows | Not started | Begin after the A2 depth audit selects the network depth |
+| 2 | Compare controlled neural architecture additions | Completed | Shallow A2 retained after the bounded depth audit; CNN and depth branches closed |
+| 3 | Compare 30, 50, and 80-cycle windows | Not started | Use shallow A2 with current-value, mean, and slope summaries |
 | 4 | Investigate a small sequence of training choices | Not started | Select architecture and window first |
 | 5 | Confirm the frozen model across three seeds | Not started | Freeze all modeling choices |
 | 6 | Analyze RUL bands, sensors, failures, and trajectories | Not started | Reuse saved validation predictions and checkpoints |
@@ -241,7 +241,7 @@ Weight decay produced no meaningful improvement. Corrected A3 remained 39.34% wo
 
 The first two focused launches trained A3 and wrote per-run artifacts, but the runner then failed while trying to make a full A1-A4 chain decision from an A3-only run. This was an execution-orchestration bug, not a modeling result. Commit `29c09fb` made focused runs return a valid partial-stage summary; the authoritative correction above is the clean rerun after that fix.
 
-### Stage 2 final decision
+### Original Stage 2 decision
 
 A2 is the selected Stage 2 model. Stop the CNN branch: neither added temporal convolution nor extra CNN depth was justified, and the one predeclared regularization correction did not help. Stage 3 will compare 30-, 50-, and 80-cycle context using A2's current-value, mean, and slope summaries. This preserves the required window-length investigation while respecting the interpretability stop rule.
 
@@ -254,6 +254,31 @@ A2 is the selected Stage 2 model. Stop the CNN branch: neither added temporal co
 - **Single change:** A2 has one hidden layer of width 32. A2D has three hidden layers, each width 32. No other architecture or hyperparameter is introduced.
 - **Decision rule:** A2D must improve RMSE by at least 2%, increase MAE by no more than 1%, and increase absolute near-failure bias by no more than 2 cycles. Otherwise retain A2 and close Stage 2.
 - **Scope control:** this is one missing comparison, not a new search branch. Do not try alternative deep widths, layer counts, residual connections, dropout values, or activation functions based on the result.
+
+### A2 depth-audit execution trace
+
+- **Authoritative run:** commit `9b720e1bd16de5279d4e032edc182a27a62d5224`, with `dirty: false`.
+- **Drive trace:** `MyDrive/EE541_Project/online_runs/stage2_a2_depth_9b720e1b_20261206T100700Z/`.
+- **Compute:** Tesla T4 with CUDA mixed precision.
+- **Fair samples:** 12,537 training endpoints and 3,194 validation endpoints, all with at least 50 cycles of history.
+- **Verification:** the complete test suite passed in Colab before training. A2 and A2D were then trained from the same commit and configuration.
+
+### A2 depth-audit results
+
+| Model | Hidden layers | Parameters | RMSE | MAE | Near-failure RMSE | Near-failure bias | Early-life RMSE | Negative predictions |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| A2 | 1 | 1,729 | **27.65** | **19.12** | 9.40 | -2.23 | **41.06** | 135 |
+| A2D | 3 | 3,841 | 28.92 | 19.39 | **7.28** | +5.58 | 46.95 | **9** |
+
+A2D made overall RMSE 4.58% worse and MAE 1.41% worse. Its absolute near-failure bias increased by 3.35 cycles, exceeding the allowed 2-cycle deterioration. It therefore failed the RMSE, MAE, and near-failure-bias conditions.
+
+Depth produced a real but uneven tradeoff. A2D improved near-failure and middle-life errors and greatly reduced physically impossible negative outputs. However, it underestimated early-life RUL more strongly: early-life signed bias changed from -19.95 cycles for A2 to -26.88 cycles for A2D. This early-life deterioration dominated the overall result and raised the NASA score from 582,504 to 975,286.
+
+A2D used 2.22 times as many parameters. It selected epoch 6 and stopped after 16 epochs, while A2 selected epoch 21 and stopped after 31. The deeper network therefore reached its best generalization point earlier, but additional representational capacity did not produce better overall generalization.
+
+### Stage 2 final decision after the depth audit
+
+Retain shallow A2. The hypothesis that added fully connected depth would improve the A2 representation was not supported under the controlled recipe. Do not test more depths or widths. Stage 2 is closed, and Stage 3 will use shallow A2 to compare 30-, 50-, and 80-cycle summaries.
 
 ## Plan-change log
 
@@ -271,3 +296,4 @@ A2 is the selected Stage 2 model. Stop the CNN branch: neither added temporal co
 | December 6, 2026 | The A3 weight-decay correction reproduced the same best epoch and essentially the same errors as unregularized A3 | Close the CNN branch and select A2 for window-length testing | Stage 3 still answers the temporal-context question, but with the representation that generalized best instead of training more failed CNN variants |
 | December 6, 2026 | An A3-only launch tried to execute the full A1-A4 decision and raised `KeyError` after saving model artifacts | Make focused runs return a valid partial summary unless all four chained comparators are present | No model calculation changed; the clean correction rerun records the fixed commit and complete provenance |
 | December 6, 2026 | Post-stage review showed that CNN depth was tested, but depth was never isolated for the winning A2 summary representation | Add one predeclared A2-versus-A2D comparison with identical inputs and training controls | Stage 2 is reopened for one bounded question; the CNN branch stays closed and Stage 3 waits for this decision |
+| December 6, 2026 | A2D improved near-failure error and negative-output behavior but worsened overall RMSE, MAE, absolute near-failure bias, and early-life error | Retain shallow A2 and close the depth branch after the single predeclared comparison | Stage 3 proceeds with A2; the mixed result is preserved as evidence that added depth changes failure behavior without improving overall generalization |
