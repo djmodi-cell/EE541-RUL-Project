@@ -147,8 +147,10 @@ def main() -> int:
     all_results = load_available_results(args.output_dir, run_results)
     decision = stage_decision(reference, all_results, config)
     summary = {
-        "stage": "stage2_architecture_exploration",
-        "status": "complete" if all(run in all_results for run in config["runs"]) else "partial",
+        "stage": config.get("stage", "stage2_architecture_exploration"),
+        "status": "complete"
+        if all(run in all_results for run in ("A1", "A2", "A3", "A4"))
+        else "partial",
         "started_utc": started.isoformat(),
         "runtime_seconds": perf_counter() - stage_started,
         "provenance": {
@@ -375,7 +377,9 @@ def stage_decision(
                 results[candidate_id], comparator, config
             )
 
-    if not all(run_id in results for run_id in config["runs"]):
+    # A focused correction may intentionally request only one architecture.
+    # The full chained decision is valid only when every comparator is present.
+    if not all(run_id in results for run_id in ("A1", "A2", "A3", "A4")):
         return {
             "outcome": "partial_stage2_run",
             "selected_architecture": None,
