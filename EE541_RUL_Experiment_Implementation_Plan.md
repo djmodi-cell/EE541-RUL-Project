@@ -276,6 +276,8 @@ Run this stage once after all choices are frozen.
 - Save the final configuration, Git commit, package versions, seed, checkpoint, predictions, and metrics.
 - Do not use test labels for early stopping. Do not use the test result to return to model selection.
 
+**Executed Stage 7 result:** after refitting on all 100 labelled training engines for the predeclared nine epochs, the frozen model achieved RMSE `27.04`, MAE `19.46`, signed bias `+10.10`, and NASA score `23,868.65` on the 100 official test engines. Near-failure RMSE was `13.89`; middle-life and early-life terminal cases had positive biases of `+15.58` and `+15.05`. Eight raw predictions were negative. The test set is closed: these findings are reported without clipping, rerunning another seed, or reopening model selection.
+
 ## Run budget
 
 The run budget is a maximum, not a target. We may cut it further when accumulated outputs become difficult to connect to one hypothesis, one controlled change, and one defensible conclusion.

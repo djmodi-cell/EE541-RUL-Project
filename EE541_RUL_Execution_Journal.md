@@ -84,6 +84,14 @@ This section preserves the learning and decision nuances that can disappear in a
 - **Rejected:** early stopping on test error, choosing the seed with the best validation score, retaining only the original 80 training engines, or changing the epoch count after seeing the test result.
 - **Uncertainty:** nine epochs is a principled transfer of the validation evidence, not proof of the mathematically optimal full-data training duration.
 
+### What the official test result taught
+
+- **Observation:** across 100 test engines, the final model reached RMSE 27.04 and MAE 19.46, with signed bias +10.10. Near-failure cases were most accurate, while middle- and early-life terminal cases were overestimated by about 15 cycles on average. Eight predictions were negative.
+- **Deep-learning idea:** a positive signed bias means the model often predicts more remaining life than truth, which is operationally riskier and is punished more heavily by the NASA score. The test RUL-band values are not directly interchangeable with the Stage 6 validation bands: Stage 6 contained every eligible cycle from 20 engines, whereas Stage 7 contains only one terminal observation per test engine.
+- **Decision:** report the raw official metrics, the asymmetric bias risk, and negative outputs without changing the model. The official test result closes the experiment rather than opening another tuning round.
+- **Rejected:** clipping the eight negative predictions after seeing them, tuning specifically for the middle-life bias, rerunning with another seed, or presenting the lower test RMSE as proof that the model universally improved.
+- **Uncertainty:** only 11 official test engines have terminal RUL above 125, so the early-life test-band estimate is much less stable than the 1,077-point early-life validation analysis.
+
 ## Execution workflow
 
 - **Local workspace:** authoritative source edits, tests, documentation, and Git history.
@@ -103,7 +111,7 @@ This section preserves the learning and decision nuances that can disappear in a
 | 4 | Investigate a small sequence of training choices | Completed | Original recipe retained; scheduler and SGD not triggered |
 | 5 | Confirm the frozen model across three seeds | Completed | RMSE and MAE stable; configuration remains frozen |
 | 6 | Analyze RUL bands, sensors, failures, and trajectories | Completed | Required inference analyses and plots saved; no training added |
-| 7 | Evaluate the official test set once | Prepared | Refit all 100 training engines for predeclared median nine epochs, then evaluate once |
+| 7 | Evaluate the official test set once | Completed | One frozen evaluation on 100 engines; no tuning reopened |
 
 ## Phase 0: Data and metric foundation
 
@@ -549,6 +557,26 @@ The frozen model depends most strongly on turbine coolant-flow, bypass-ratio, co
 - **Outputs:** RMSE, MAE, signed bias, NASA score, RUL-band metrics, per-engine predictions, training trace, checkpoint, code commit, and runtime provenance.
 - **Stopping rule:** run once. Whatever the result, do not return to model or hyperparameter selection.
 
+### Stage 7 result
+
+- **Execution:** Google Colab, Tesla T4, clean commit `c90ea45`, evidence directory `stage7_test_c90ea453_20261206T110821Z` in Drive.
+- **Final fit:** all 100 labelled training engines, adaptive W50 summaries, seed 541, and exactly nine epochs as declared before evaluation.
+
+| Test population | Samples | RMSE | MAE | Signed bias | NASA score |
+|---|---:|---:|---:|---:|---:|
+| All official test engines | 100 | **27.04** | **19.46** | **+10.10** | **23,868.65** |
+| Near failure, RUL 0-30 | 25 | 13.89 | 9.10 | -6.11 | 60.02 |
+| Middle life, RUL 31-125 | 64 | 30.31 | 22.99 | +15.58 | 22,914.74 |
+| Early life, RUL above 125 | 11 | 29.38 | 22.50 | +15.05 | 893.89 |
+
+The final model is strongest near failure. Its positive overall bias comes mainly from middle- and early-life terminal cases, where it predicts more life than truth. That direction is operationally important because late maintenance warnings receive the steeper NASA penalty.
+
+The test early-life RMSE is lower than the Stage 6 early-life validation RMSE, but the populations are different. Stage 6 evaluated 1,077 early-life trajectory endpoints; Stage 7 has only 11 terminal test cases above 125 RUL. This difference does not contradict the earlier finding that early-life prediction is difficult.
+
+Raw predictions ranged from -24.61 to 205.66 cycles, with eight negative predictions. The predeclared raw-output rule is preserved. No clipping, seed replacement, or test-guided retraining is performed.
+
+**Decision:** Stage 7 and the core experiment are complete. The official test set was evaluated once. Model selection remains closed.
+
 ## Plan-change log
 
 | Date | Evidence | Change | Effect on comparisons |
@@ -578,3 +606,4 @@ The frozen model depends most strongly on turbine coolant-flow, bypass-ratio, co
 | December 6, 2026 | Three frozen-configuration seeds produced RMSE 33.36 ± 0.11 and MAE 22.84 ± 0.05, while NASA score was more variable | Keep the model frozen and use the predeclared seed-541 checkpoint for detailed analysis | Stage 6 analyzes error structure and failures; it does not select the best validation seed |
 | December 6, 2026 | Frozen-model analysis showed near-failure RMSE 11.81 versus early-life RMSE 49.98, strong dependence on sensors 20/21/15/2/7, and frequent upward trajectory steps | Preserve early-life ambiguity, correlated-sensor caveats, negative outputs, and non-monotonicity as reportable limitations | Stage 6 closes without retraining, clipping, smoothing, or removing sensors; the frozen pipeline is ready for one test evaluation |
 | December 6, 2026 | Frozen seeds selected best epochs 10, 9, and 8, while the final fit can legitimately use all labelled training engines but not test-guided early stopping | Refit the unchanged model on all 100 training engines for the predeclared median of nine epochs | The official test set is evaluated once and cannot alter preprocessing, architecture, optimization, output handling, or training duration |
+| December 6, 2026 | The one-time official test produced RMSE 27.04, MAE 19.46, bias +10.10, NASA score 23,868.65, and eight negative predictions | Freeze and report the result without clipping, rerunning another seed, or tuning the middle-life bias | The core experiment is complete; test evidence informs interpretation and limitations only |
