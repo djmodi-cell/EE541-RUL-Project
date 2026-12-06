@@ -169,7 +169,11 @@ Train W30 on the exact training endpoints used by W50 and evaluate it on the exa
 
 **Core decision:** select W30 when its RMSE is within 1% of W50 and its MAE and near-failure bias remain within the existing guardrails. Otherwise retain W50.
 
-**W80 gate:** run W80 only if W50 improves RMSE over W30 by at least 2%, increases MAE by no more than 1%, and increases absolute near-failure bias by no more than 2 cycles. Passing this gate shows that added history helped from 30 to 50; it does not prove that 80 will help. Before any W80 run, define how histories shorter than 80 cycles will be handled. If the gate fails, stop the window search.
+**W80 gate:** run W80 only if W50 improves RMSE over W30 by at least 2%, increases MAE by no more than 1%, and increases absolute near-failure bias by no more than 2 cycles. Passing this gate shows that added history helped from 30 to 50; it does not prove that 80 will help. If the gate fails, stop the window search.
+
+The gate passed: on identical cycle-50+ endpoints, W50 improved RMSE by 7.88% and MAE by 9.21% over W30 while leaving near-failure bias essentially unchanged. Therefore perform one bounded W80 audit. Train both a W50 control and W80 candidate on identical cycle-80+ training endpoints and evaluate them on identical cycle-80+ validation endpoints. Retraining the W50 control is necessary because the earlier W50 model saw extra cycle-50-to-79 training examples; reusing it would confound history length with training-set size.
+
+This W80 audit answers only whether longer context helps when 80 cycles are available. It does not solve short-history coverage: 23 of the 100 FD001 test engines have fewer than 80 observed cycles, including 7 with fewer than 50. Select W80 only if it improves RMSE by at least 2%, worsens MAE by no more than 1%, and increases absolute near-failure bias by no more than 2 cycles. If W80 passes, a separate, explicit short-history fallback must be validated before final test evaluation. Otherwise retain W50 and stop the window search.
 
 ## Stage 4: Run a focused hyperparameter investigation
 
@@ -256,12 +260,12 @@ The run budget is a maximum, not a target. We may cut it further when accumulate
 Completed Stage 1 and Stage 2 runs remain preserved as evidence. From the start of Stage 3, the remaining core plan has a maximum of:
 
 - 1 core W30 run because the verified W50 A2 result is reused.
-- 1 conditional W80 run only if the predeclared gate passes.
+- 2 conditional common-endpoint fits only if the predeclared W80 gate passes: one W50 control and one W80 candidate.
 - Up to 6 sequential hyperparameter runs, which may be cut before Stage 4 when Stage 3 evidence is reviewed.
 - 2 additional seed runs because one matching seed-541 run is reused.
 - 1 final official test evaluation with the frozen model.
 
-This leaves at most 9 additional fitted configurations before the final test evaluation, plus one conditional W80 run. It is a ceiling, not a target. Sensor occlusion, RUL-band metrics, failure analysis, and trajectory plots reuse saved predictions or checkpoints and do not train new models.
+This leaves at most 9 additional fitted configurations before the final test evaluation, plus the two conditional W80-audit fits. It is a ceiling, not a target. Sensor occlusion, RUL-band metrics, failure analysis, and trajectory plots reuse saved predictions or checkpoints and do not train new models.
 
 ## Optional extensions
 

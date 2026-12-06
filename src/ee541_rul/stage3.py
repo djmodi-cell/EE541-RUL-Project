@@ -102,3 +102,55 @@ def decide_window_comparison(
         "w30_relative_mae_change_percent": w30_mae_change,
         "w30_quality_guardrails_passed": w30_guardrails,
     }
+
+
+def decide_long_window_comparison(
+    window_50: dict[str, Any],
+    window_80: dict[str, Any],
+    config: dict[str, Any],
+) -> dict[str, Any]:
+    """Select W80 only when it clearly improves the common-endpoint W50 control."""
+
+    metrics_50 = window_50["validation_metrics"]
+    metrics_80 = window_80["validation_metrics"]
+    overall_50 = metrics_50["overall"]
+    overall_80 = metrics_80["overall"]
+
+    rmse_improvement = 100.0 * (
+        overall_50["rmse"] - overall_80["rmse"]
+    ) / overall_50["rmse"]
+    mae_change = 100.0 * (
+        overall_80["mae"] - overall_50["mae"]
+    ) / overall_50["mae"]
+    near_bias_50 = abs(
+        metrics_50["rul_bands"]["near_failure_0_30"]["signed_bias"]
+    )
+    near_bias_80 = abs(
+        metrics_80["rul_bands"]["near_failure_0_30"]["signed_bias"]
+    )
+    guardrails = (
+        mae_change <= float(config["maximum_mae_deterioration_percent"])
+        and near_bias_80
+        <= near_bias_50
+        + float(config["near_failure_absolute_bias_tolerance_cycles"])
+    )
+    choose_w80 = (
+        rmse_improvement
+        >= float(config["minimum_w80_rmse_improvement_percent"])
+        and guardrails
+    )
+
+    return {
+        "outcome": (
+            "select_w80_for_long_history_and_require_short_history_fallback"
+            if choose_w80
+            else "retain_w50_and_stop_window_search"
+        ),
+        "selected_window": 80 if choose_w80 else 50,
+        "w80_relative_rmse_improvement_percent": rmse_improvement,
+        "w80_relative_mae_change_percent": mae_change,
+        "w80_near_failure_absolute_bias_change_cycles": near_bias_80
+        - near_bias_50,
+        "w80_quality_guardrails_passed": guardrails,
+        "short_history_fallback_required": choose_w80,
+    }

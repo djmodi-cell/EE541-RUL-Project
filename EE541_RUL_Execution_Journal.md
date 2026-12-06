@@ -39,7 +39,7 @@ An underperforming or unstable run is still useful if it teaches us why a method
 | 0 | Validate FD001, targets, split, normalization, windows, and metrics | Completed locally; remote replication queued | Passed from clean commit `14e3ea8`; Colab was still allocating a free T4 |
 | 1 | Establish constant, cycle-only, and sensor baselines | Completed locally; Colab replication ready | Clean run from commit `e1af7b2`; B2 passed the predeclared gate |
 | 2 | Compare controlled neural architecture additions | Completed | Shallow A2 retained after the bounded depth audit; CNN and depth branches closed |
-| 3 | Compare 30 and 50-cycle windows; gate 80 conditionally | Implementation in progress | Train one W30 model against the verified W50 A2 reference |
+| 3 | Compare 30 and 50-cycle windows; gate 80 conditionally | Conditional W80 audit in progress | W50 clearly beat W30; run a common-cycle-80+ W50 control and W80 candidate |
 | 4 | Investigate a small sequence of training choices | Not started | Select architecture and window first |
 | 5 | Confirm the frozen model across three seeds | Not started | Freeze all modeling choices |
 | 6 | Analyze RUL bands, sensors, failures, and trajectories | Not started | Reuse saved validation predictions and checkpoints |
@@ -291,6 +291,28 @@ Retain shallow A2. The hypothesis that added fully connected depth would improve
 - **Fair endpoints:** W30 is trained and evaluated only at the identical engine-cycle endpoints used by W50: cycles 50 and later. The runner must verify the saved W50 prediction rows against W30 metadata before training.
 - **Core decision:** choose W30 if its RMSE is within 1% of W50 and its MAE and absolute near-failure bias remain within the existing guardrails. Otherwise retain W50.
 - **Conditional W80 gate:** test 80 only if W50 beats W30 by at least 2% RMSE without increasing MAE by more than 1% or absolute near-failure bias by more than 2 cycles. If this gate fails, stop the window search.
+
+### W30 versus W50 result
+
+- **Execution:** Google Colab, Tesla T4, clean commit `9a1474a`, evidence directory `stage3_9a1474a8_20261206T102439Z` in Drive.
+- **Fair samples:** both models used the same 12,537 cycle-50+ training endpoints and 3,194 cycle-50+ validation endpoints.
+
+| Window | RMSE | MAE | Signed bias | NASA score | Near-failure RMSE | Early-life RMSE |
+|---|---:|---:|---:|---:|---:|---:|
+| W30 | 30.02 | 21.06 | +0.61 | 781,266 | 9.63 | 45.52 |
+| W50 | **27.65** | **19.12** | +1.72 | **582,504** | **9.40** | **41.06** |
+
+W50 reduced RMSE by 7.88% and MAE by 9.21% relative to W30. Its absolute near-failure bias changed by only 0.04 cycles. The improvement appeared in every RUL band, with the largest absolute RMSE gain in early life. The evidence supports the hypothesis that, for the mean-and-slope representation, 50 cycles stabilize degradation summaries better than 30 cycles.
+
+**Decision:** retain W50 provisionally and activate the predeclared W80 gate. This does not assume that 80 is better; it justifies one bounded audit.
+
+### Pre-run declaration for the conditional W80 audit
+
+- **Question:** when 80 cycles are available, does an 80-cycle mean and slope improve meaningfully over a 50-cycle mean and slope?
+- **Fair comparison:** train a fresh W50 control and W80 candidate on the exact same cycle-80+ training endpoints and evaluate the exact same cycle-80+ validation endpoints. This isolates context length from sample count.
+- **Why the W50 control is retrained:** the earlier W50 model used cycle-50-to-79 training endpoints that W80 cannot use. Comparing that checkpoint directly with W80 would change both context length and training data.
+- **Coverage boundary:** this audit applies only to histories with at least 80 observed cycles. In FD001 test data, 23 of 100 engines have histories shorter than 80 cycles and 7 are shorter than 50 cycles. A selected W80 model therefore requires a separately validated short-history fallback.
+- **Decision:** select W80 only for a relative RMSE improvement of at least 2%, MAE deterioration no greater than 1%, and an increase in absolute near-failure bias no greater than 2 cycles. Otherwise retain W50 and stop the window search.
 - **Test-use boundary:** official test targets remain unused. The observed minimum test-history length is used only as a deployment-coverage constraint.
 
 ## Plan-change log
@@ -311,3 +333,4 @@ Retain shallow A2. The hypothesis that added fully connected depth would improve
 | December 6, 2026 | Post-stage review showed that CNN depth was tested, but depth was never isolated for the winning A2 summary representation | Add one predeclared A2-versus-A2D comparison with identical inputs and training controls | Stage 2 is reopened for one bounded question; the CNN branch stays closed and Stage 3 waits for this decision |
 | December 6, 2026 | A2D improved near-failure error and negative-output behavior but worsened overall RMSE, MAE, absolute near-failure bias, and early-life error | Retain shallow A2 and close the depth branch after the single predeclared comparison | Stage 3 proceeds with A2; the mixed result is preserved as evidence that added depth changes failure behavior without improving overall generalization |
 | December 6, 2026 | Source reinspection confirmed that 30-50 cycles is a suggested starting range, 50 is not a known optimum, and 80 is not required | Narrow Stage 3 to one new W30 run against the existing W50 reference; make W80 conditional on a clear W50 gain | The core comparison still satisfies the required window analysis while avoiding an unjustified long-window run and its short-history coverage problem |
+| December 6, 2026 | W50 improved RMSE by 7.88% and MAE by 9.21% over W30 on identical endpoints, passing the W80 trigger | Run a bounded W50-versus-W80 audit on newly aligned cycle-80+ endpoints | Two fits are required to isolate history length from the smaller training set; no other window lengths are opened |

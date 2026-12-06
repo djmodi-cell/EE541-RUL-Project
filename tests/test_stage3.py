@@ -12,7 +12,11 @@ SOURCE_ROOT = PROJECT_ROOT / "src"
 if str(SOURCE_ROOT) not in sys.path:
     sys.path.insert(0, str(SOURCE_ROOT))
 
-from ee541_rul.stage3 import decide_window_comparison, filter_aligned_arrays
+from ee541_rul.stage3 import (
+    decide_long_window_comparison,
+    decide_window_comparison,
+    filter_aligned_arrays,
+)
 
 
 class StageThreeTests(unittest.TestCase):
@@ -52,6 +56,30 @@ class StageThreeTests(unittest.TestCase):
         decision = decide_window_comparison(w30, w50, config)
         self.assertEqual(decision["selected_window"], 50)
         self.assertTrue(decision["run_w80"])
+
+    def test_w80_is_selected_only_after_clear_common_endpoint_gain(self) -> None:
+        config = {
+            "minimum_w80_rmse_improvement_percent": 2.0,
+            "maximum_mae_deterioration_percent": 1.0,
+            "near_failure_absolute_bias_tolerance_cycles": 2.0,
+        }
+        w50 = _result(rmse=30.0, mae=20.0, near_bias=-3.0)
+        w80 = _result(rmse=28.0, mae=19.5, near_bias=-4.0)
+        decision = decide_long_window_comparison(w50, w80, config)
+        self.assertEqual(decision["selected_window"], 80)
+        self.assertTrue(decision["short_history_fallback_required"])
+
+    def test_w50_is_retained_when_w80_gain_is_small(self) -> None:
+        config = {
+            "minimum_w80_rmse_improvement_percent": 2.0,
+            "maximum_mae_deterioration_percent": 1.0,
+            "near_failure_absolute_bias_tolerance_cycles": 2.0,
+        }
+        w50 = _result(rmse=30.0, mae=20.0, near_bias=-3.0)
+        w80 = _result(rmse=29.7, mae=19.5, near_bias=-3.0)
+        decision = decide_long_window_comparison(w50, w80, config)
+        self.assertEqual(decision["selected_window"], 50)
+        self.assertFalse(decision["short_history_fallback_required"])
 
 
 def _result(rmse: float, mae: float, near_bias: float) -> dict:
