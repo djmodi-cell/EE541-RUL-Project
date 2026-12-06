@@ -175,6 +175,12 @@ The gate passed: on identical cycle-50+ endpoints, W50 improved RMSE by 7.88% an
 
 This W80 audit answers only whether longer context helps when 80 cycles are available. It does not solve short-history coverage: 23 of the 100 FD001 test engines have fewer than 80 observed cycles, including 7 with fewer than 50. Select W80 only if it improves RMSE by at least 2%, worsens MAE by no more than 1%, and increases absolute near-failure bias by no more than 2 cycles. If W80 passes, a separate, explicit short-history fallback must be validated before final test evaluation. Otherwise retain W50 and stop the window search.
 
+**Executed W80 result:** on identical cycle-80+ endpoints, W80 reduced RMSE from 20.15 to 17.51 and MAE from 13.71 to 11.93 relative to the retrained W50 control. This is a 13.13% RMSE improvement and a 12.96% MAE improvement. W80 also improved RMSE in all three RUL bands and passed the near-failure-bias guardrail. The long-history hypothesis is supported.
+
+Run one final coverage audit before freezing the window policy. A single adaptive-summary model uses the most recent `min(maximum window, observed history)` cycles. Compare maximum windows of 50 and 80 on identical endpoints with at least 30 observed cycles. Both models therefore cover every observed FD001 test history, whose minimum is 31 cycles, without padding or switching among separately trained models. The input width remains unchanged because current value, mean, and slope each produce one number per feature regardless of history length.
+
+Select adaptive W80 only if it improves RMSE by at least 2%, worsens MAE by no more than 1%, and increases absolute near-failure bias by no more than 2 cycles. Otherwise select adaptive W50. This is a deployment-coverage check, not an invitation to test more window lengths.
+
 ## Stage 4: Run a focused hyperparameter investigation
 
 Use only the selected Stage 2 architecture and selected window. Change one training choice at a time. Reuse the base run whenever it already matches the comparison.
@@ -261,11 +267,12 @@ Completed Stage 1 and Stage 2 runs remain preserved as evidence. From the start 
 
 - 1 core W30 run because the verified W50 A2 result is reused.
 - 2 conditional common-endpoint fits only if the predeclared W80 gate passes: one W50 control and one W80 candidate.
+- 2 adaptive-history coverage fits only because W80 passed but cannot cover every test history under a strict window rule.
 - Up to 6 sequential hyperparameter runs, which may be cut before Stage 4 when Stage 3 evidence is reviewed.
 - 2 additional seed runs because one matching seed-541 run is reused.
 - 1 final official test evaluation with the frozen model.
 
-This leaves at most 9 additional fitted configurations before the final test evaluation, plus the two conditional W80-audit fits. It is a ceiling, not a target. Sensor occlusion, RUL-band metrics, failure analysis, and trajectory plots reuse saved predictions or checkpoints and do not train new models.
+This leaves at most 9 additional fitted configurations before the final test evaluation, plus the two conditional W80-audit fits and two required coverage fits. It is a ceiling, not a target. Sensor occlusion, RUL-band metrics, failure analysis, and trajectory plots reuse saved predictions or checkpoints and do not train new models.
 
 ## Optional extensions
 

@@ -2,9 +2,16 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Mapping, Sequence
 
 import numpy as np
+
+from .data import (
+    CycleRecord,
+    StandardizationStats,
+    build_standardized_window,
+    linear_rul_labels,
+)
 
 
 def filter_aligned_arrays(
@@ -25,6 +32,77 @@ def filter_aligned_arrays(
     if not np.any(mask):
         raise ValueError("No samples satisfy the minimum endpoint cycle.")
     return {name: values[mask] for name, values in arrays.items()}
+
+
+def build_adaptive_summary_arrays(
+    grouped: Mapping[int, Sequence[CycleRecord]],
+    engine_ids: Sequence[int],
+    maximum_window_length: int,
+    minimum_history: int,
+    retained_features: Sequence[str],
+    stats: StandardizationStats,
+    cycle_mean: float,
+    cycle_standard_deviation: float,
+) -> dict[str, np.ndarray]:
+    """Build fixed-width summaries using up to the available maximum history."""
+
+    if maximum_window_length < minimum_history:
+        raise ValueError("maximum_window_length must be at least minimum_history.")
+    if minimum_history <= 1:
+        raise ValueError("minimum_history must be greater than one for slopes.")
+    if cycle_standard_deviation <= 0.0:
+        raise ValueError("cycle_standard_deviation must be positive.")
+
+    summaries: list[np.ndarray] = []
+    targets: list[float] = []
+    unit_ids: list[int] = []
+    cycles: list[int] = []
+    for unit_id in engine_ids:
+        trajectory = grouped[unit_id]
+        labels = linear_rul_labels(trajectory)
+        for end_index in range(minimum_history - 1, len(trajectory)):
+            observed_history = end_index + 1
+            window_length = min(maximum_window_length, observed_history)
+            feature_window = np.asarray(
+                build_standardized_window(
+                    trajectory,
+                    window_length,
+                    retained_features,
+                    stats,
+                    end_index=end_index,
+                ),
+                dtype=np.float32,
+            )
+            time = np.arange(window_length, dtype=np.float32)
+            centered_time = time - float(time.mean())
+            slope_denominator = float(np.sum(centered_time * centered_time))
+            slope = (centered_time @ feature_window) / slope_denominator
+            record = trajectory[end_index]
+            cycle_scaled = np.float32(
+                (record.cycle - cycle_mean) / cycle_standard_deviation
+            )
+            summaries.append(
+                np.concatenate(
+                    (
+                        np.asarray([cycle_scaled], dtype=np.float32),
+                        feature_window[-1],
+                        feature_window.mean(axis=0),
+                        slope,
+                    )
+                )
+            )
+            targets.append(float(labels[end_index]))
+            unit_ids.append(unit_id)
+            cycles.append(record.cycle)
+
+    if not targets:
+        raise ValueError("No trajectory has the required minimum history.")
+    return {
+        "summary": np.asarray(summaries, dtype=np.float32),
+        "target": np.asarray(targets, dtype=np.float32),
+        "unit_id": np.asarray(unit_ids, dtype=np.int64),
+        "cycle": np.asarray(cycles, dtype=np.int64),
+    }
 
 
 def decide_window_comparison(

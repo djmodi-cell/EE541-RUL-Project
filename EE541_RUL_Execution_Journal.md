@@ -39,7 +39,7 @@ An underperforming or unstable run is still useful if it teaches us why a method
 | 0 | Validate FD001, targets, split, normalization, windows, and metrics | Completed locally; remote replication queued | Passed from clean commit `14e3ea8`; Colab was still allocating a free T4 |
 | 1 | Establish constant, cycle-only, and sensor baselines | Completed locally; Colab replication ready | Clean run from commit `e1af7b2`; B2 passed the predeclared gate |
 | 2 | Compare controlled neural architecture additions | Completed | Shallow A2 retained after the bounded depth audit; CNN and depth branches closed |
-| 3 | Compare 30 and 50-cycle windows; gate 80 conditionally | Conditional W80 audit in progress | W50 clearly beat W30; run a common-cycle-80+ W50 control and W80 candidate |
+| 3 | Compare temporal context and define a deployable history rule | Adaptive-history coverage audit in progress | W80 won the strict long-history audit; compare adaptive W50 and W80 on cycle-30+ endpoints |
 | 4 | Investigate a small sequence of training choices | Not started | Select architecture and window first |
 | 5 | Confirm the frozen model across three seeds | Not started | Freeze all modeling choices |
 | 6 | Analyze RUL bands, sensors, failures, and trajectories | Not started | Reuse saved validation predictions and checkpoints |
@@ -315,6 +315,28 @@ W50 reduced RMSE by 7.88% and MAE by 9.21% relative to W30. Its absolute near-fa
 - **Decision:** select W80 only for a relative RMSE improvement of at least 2%, MAE deterioration no greater than 1%, and an increase in absolute near-failure bias no greater than 2 cycles. Otherwise retain W50 and stop the window search.
 - **Test-use boundary:** official test targets remain unused. The observed minimum test-history length is used only as a deployment-coverage constraint.
 
+### Conditional W80 result
+
+- **Execution:** Google Colab, Tesla T4, clean commit `6054365`, evidence directory `stage3_w80_6054365f_20261206T103215Z` in Drive.
+- **Fair samples:** both models were trained on the same 10,137 cycle-80+ training endpoints and evaluated on the same 2,594 cycle-80+ validation endpoints.
+
+| Window | RMSE | MAE | Signed bias | NASA score | Near-failure RMSE | Middle-life RMSE | Early-life RMSE |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| W50 at cycle-80+ | 20.15 | 13.71 | -1.07 | 33,829 | 8.19 | 17.70 | 36.65 |
+| W80 at cycle-80+ | **17.51** | **11.93** | -0.75 | **23,919** | **6.20** | **14.79** | **33.28** |
+
+W80 improved RMSE by 13.13% and MAE by 12.96%. It improved RMSE in every RUL band, reduced negative predictions from 83 to 48, and increased absolute near-failure bias by only 1.05 cycles, within the predeclared tolerance. The hypothesis that longer history stabilizes the mean-and-slope degradation summary is supported when at least 80 cycles are available.
+
+**Decision:** select W80 for long-history cases, but do not freeze or deploy it yet because a strict 80-cycle input excludes 23 test engines.
+
+### Pre-run declaration for the adaptive-history coverage audit
+
+- **Problem:** a strict W80 rule is accurate where it applies but lacks coverage. A three-model W30/W50/W80 fallback would add switching behavior, extra checkpoints, and discontinuities that are not required by the problem.
+- **First-principles solution:** a mean and slope always have the same output width. For an engine with fewer than the maximum number of cycles, compute them from all observed cycles; otherwise use the most recent maximum window. No padding is required.
+- **Controlled comparison:** train adaptive maximum-window-50 and maximum-window-80 models on the exact same cycle-30+ training endpoints and evaluate the exact same cycle-30+ validation endpoints. The minimum of 30 is fixed before training because the shortest test history is 31 cycles.
+- **Hypothesis:** adaptive W80 will retain the benefit of longer history for mature trajectories while naturally using the available history for shorter trajectories.
+- **Decision:** select adaptive W80 only if it improves RMSE by at least 2%, worsens MAE by no more than 1%, and increases absolute near-failure bias by no more than 2 cycles. Otherwise select adaptive W50. After this comparison, close the window branch.
+
 ## Plan-change log
 
 | Date | Evidence | Change | Effect on comparisons |
@@ -334,3 +356,4 @@ W50 reduced RMSE by 7.88% and MAE by 9.21% relative to W30. Its absolute near-fa
 | December 6, 2026 | A2D improved near-failure error and negative-output behavior but worsened overall RMSE, MAE, absolute near-failure bias, and early-life error | Retain shallow A2 and close the depth branch after the single predeclared comparison | Stage 3 proceeds with A2; the mixed result is preserved as evidence that added depth changes failure behavior without improving overall generalization |
 | December 6, 2026 | Source reinspection confirmed that 30-50 cycles is a suggested starting range, 50 is not a known optimum, and 80 is not required | Narrow Stage 3 to one new W30 run against the existing W50 reference; make W80 conditional on a clear W50 gain | The core comparison still satisfies the required window analysis while avoiding an unjustified long-window run and its short-history coverage problem |
 | December 6, 2026 | W50 improved RMSE by 7.88% and MAE by 9.21% over W30 on identical endpoints, passing the W80 trigger | Run a bounded W50-versus-W80 audit on newly aligned cycle-80+ endpoints | Two fits are required to isolate history length from the smaller training set; no other window lengths are opened |
+| December 6, 2026 | W80 improved RMSE by 13.13% and MAE by 12.96% over W50 on cycle-80+ endpoints, but 23 test engines have shorter histories | Compare one adaptive W50 control with one adaptive W80 candidate on identical cycle-30+ endpoints | The audit tests a deployable coverage rule without padding or a multi-model fallback; the window branch closes after this decision |

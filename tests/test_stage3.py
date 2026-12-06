@@ -12,7 +12,10 @@ SOURCE_ROOT = PROJECT_ROOT / "src"
 if str(SOURCE_ROOT) not in sys.path:
     sys.path.insert(0, str(SOURCE_ROOT))
 
+from ee541_rul.data import FEATURE_NAMES, CycleRecord, fit_standardizer, group_by_engine
+from ee541_rul.stage2_data import eligible_cycle_statistics
 from ee541_rul.stage3 import (
+    build_adaptive_summary_arrays,
     decide_long_window_comparison,
     decide_window_comparison,
     filter_aligned_arrays,
@@ -20,6 +23,31 @@ from ee541_rul.stage3 import (
 
 
 class StageThreeTests(unittest.TestCase):
+    def test_adaptive_summary_uses_available_then_capped_history(self) -> None:
+        records = [
+            _record(1, cycle, float(cycle))
+            for cycle in range(1, 7)
+        ]
+        grouped = group_by_engine(records)
+        stats = fit_standardizer(records, (1,), ("setting_1",))
+        mean, deviation = eligible_cycle_statistics(grouped, (1,), 3)
+
+        arrays = build_adaptive_summary_arrays(
+            grouped,
+            (1,),
+            maximum_window_length=5,
+            minimum_history=3,
+            retained_features=("setting_1",),
+            stats=stats,
+            cycle_mean=mean,
+            cycle_standard_deviation=deviation,
+        )
+
+        self.assertEqual(arrays["summary"].shape, (4, 4))
+        np.testing.assert_array_equal(arrays["cycle"], [3, 4, 5, 6])
+        np.testing.assert_array_equal(arrays["target"], [3, 2, 1, 0])
+        self.assertTrue(np.all(arrays["summary"][:, -1] > 0.0))
+
     def test_filter_preserves_alignment(self) -> None:
         arrays = {
             "cycle": np.asarray([30, 49, 50, 51]),
@@ -91,6 +119,12 @@ def _result(rmse: float, mae: float, near_bias: float) -> dict:
             },
         }
     }
+
+
+def _record(unit_id: int, cycle: int, value: float) -> CycleRecord:
+    features = [1.0] * len(FEATURE_NAMES)
+    features[0] = value
+    return CycleRecord(unit_id, cycle, tuple(features))
 
 
 if __name__ == "__main__":
