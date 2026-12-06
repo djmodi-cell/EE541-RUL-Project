@@ -36,6 +36,13 @@ class StageTwoModelShapeTests(unittest.TestCase):
         self.assertEqual(tuple(one_block(inputs).shape), (3,))
         self.assertEqual(tuple(two_block(inputs).shape), (3,))
 
+    def test_basic_2d_cnn_returns_one_prediction_per_window(self) -> None:
+        from ee541_rul.models import BasicWindow2DCNN
+
+        inputs = torch.zeros(3, 1, 30, 17)
+        model = BasicWindow2DCNN()
+        self.assertEqual(tuple(model(inputs).shape), (3,))
+
 
 if __name__ == "__main__":
     unittest.main()

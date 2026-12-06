@@ -1,0 +1,14 @@
+{
+  "stage": "post_test_exploratory_w30_2d_cnn",
+  "split_seed": 541,
+  "training_seed": 541,
+  "validation_fraction": 0.2,
+  "window_length": 30,
+  "learning_rate": 0.001,
+  "batch_size": 64,
+  "weight_decay": 0.0,
+  "maximum_epochs": 60,
+  "early_stopping_patience": 10,
+  "minimum_validation_loss_change": 0.0001,
+  "prediction_clipping": "none"
+}

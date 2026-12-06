@@ -96,6 +96,33 @@ class TemporalCNN(nn.Module):
         return self.regressor(pooled).squeeze(-1)
 
 
+class BasicWindow2DCNN(nn.Module):
+    """Basic 2D convolution over a time-by-feature window.
+
+    Inputs have shape ``(batch, 1, time, features)``.  This exploratory model
+    follows the course suggestion literally: one image-like plane contains the
+    ordered cycles and retained channels.  Convolution across the feature axis
+    is an explicit modeling assumption, not a claim of physical sensor space.
+    """
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.feature_extractor = nn.Sequential(
+            nn.Conv2d(1, 16, kernel_size=3, padding=1),
+            nn.ReLU(),
+            nn.MaxPool2d(kernel_size=2),
+            nn.Conv2d(16, 32, kernel_size=3, padding=1),
+            nn.ReLU(),
+        )
+        self.pool = nn.AdaptiveAvgPool2d((1, 1))
+        self.regressor = nn.Linear(32, 1)
+
+    def forward(self, inputs: torch.Tensor) -> torch.Tensor:
+        learned_features = self.feature_extractor(inputs)
+        pooled = self.pool(learned_features).flatten(start_dim=1)
+        return self.regressor(pooled).squeeze(-1)
+
+
 def parameter_count(model: nn.Module) -> int:
     """Return the number of trainable scalar parameters."""
 
