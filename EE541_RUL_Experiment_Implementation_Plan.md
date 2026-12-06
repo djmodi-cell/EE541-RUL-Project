@@ -137,9 +137,11 @@ For every model, preserve raw predictions and report their minimum, maximum, and
 - If A4 is within 1% RMSE of A3, choose A3 because it is simpler.
 - If a model is unstable, preserve the failed run and explain the training behavior before attempting one justified correction.
 
+**Bounded correction rule after the first Stage 2 run:** If a CNN's training loss keeps improving while validation loss worsens, allow one A3 correction with weight decay `0.0001` while holding every other choice fixed. If corrected A3 still fails the A3-versus-A2 decision rule, stop the CNN branch. Do not tune more CNN variants merely to obtain a better number.
+
 ## Stage 3: Test temporal window length
 
-Use the selected CNN depth from Stage 2 and the unchanged starting training recipe.
+Use the selected temporal representation from Stage 2 and the unchanged starting training recipe. If the CNN branch is stopped, use A2's current-value, mean, and slope summaries. This still tests whether 30, 50, or 80 cycles provide the most useful recent context without forcing a failed architecture to continue.
 
 | Run | Window | Interpretation |
 | --- | --- | --- |
@@ -153,7 +155,7 @@ Compare the three windows on the same validation engines and the same endpoints 
 
 ## Stage 4: Run a focused hyperparameter investigation
 
-Use only the selected CNN architecture and selected window. Change one training choice at a time. Reuse the base run whenever it already matches the comparison.
+Use only the selected Stage 2 architecture and selected window. Change one training choice at a time. Reuse the base run whenever it already matches the comparison.
 
 | Investigation | Configurations | Maximum new runs | What to learn |
 | --- | --- | ---: | --- |

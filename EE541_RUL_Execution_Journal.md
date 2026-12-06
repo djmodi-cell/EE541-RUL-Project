@@ -181,6 +181,54 @@ Proceed to Stage 2. B2 is the reference baseline for current-cycle sensor eviden
 - The first Stage 2 cell attempt stopped before tests, array construction, or training because `datetime` had been imported only inside the skipped Phase 0 section. No model result was created or claimed.
 - The notebook was corrected so the Stage 2 execution and result cells import their own section-specific dependencies. This is an infrastructure correction and does not change any experiment configuration or comparison.
 
+### Stage 2 execution trace
+
+- **Authoritative run:** commit `4ac9e4cb2e036b83bb1cb72a294429a710fd2cf7`, with `dirty: false`.
+- **Drive trace:** `MyDrive/EE541_Project/online_runs/stage2_4ac9e4cb_20261206T093957Z/`.
+- **Compute:** Tesla T4, CUDA mixed precision, Python 3.13.16, PyTorch 2.14.1+cu130.
+- **Runtime:** 60.99 seconds for data construction, the fair ridge reference, and four neural runs.
+- **Fair samples:** 12,537 training endpoints from 80 engines and 3,194 validation endpoints from 20 different engines. Every endpoint had at least 50 cycles of history.
+- **Retained inputs:** 17 nonconstant settings and sensors, plus standardized cycle where specified.
+
+### Stage 2 results
+
+| Run | Representation | RMSE | MAE | Signed bias | NASA score | Negative predictions |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| B2_50 | Ridge: cycle + current features | 36.71 | 27.88 | +1.09 | 1,373,921 | 148 |
+| A1 | MLP: cycle + current features | 34.39 | 24.78 | +1.62 | 627,904 | 79 |
+| A2 | MLP: current + 50-cycle mean + slope | **27.65** | **19.12** | +1.72 | **582,504** | 135 |
+| A3 | One-block 1D CNN | 38.53 | 28.67 | -2.17 | 1,006,233 | 81 |
+| A4 | Two-block 1D CNN | 38.79 | 29.05 | +0.37 | 879,591 | 74 |
+
+- A1 improved RMSE by 6.33% and MAE by 11.09% over B2_50. Nonlinear current-cycle relationships therefore added useful evidence.
+- A2 improved RMSE by 19.58% and MAE by 22.86% over A1. Simple recent-history summaries produced the strongest result and passed the predeclared rule.
+- A3 was 39.33% worse in RMSE and 49.98% worse in MAE than A2. It failed every predeclared guardrail.
+- A4 was 0.68% worse in RMSE and 1.30% worse in MAE than A3. Additional depth was not justified.
+
+### RUL-range evidence
+
+| Run | Near-failure RMSE | Middle-life RMSE | Early-life RMSE | Main pattern |
+| --- | ---: | ---: | ---: | --- |
+| B2_50 | 21.50 | 30.19 | 56.32 | Early life is hardest. |
+| A1 | 12.88 | 29.29 | 53.29 | Nonlinearity mainly helps near failure. |
+| A2 | **9.40** | **24.93** | **41.06** | Manual history helps in all three ranges. |
+| A3 | 23.98 | 28.12 | 62.99 | Learned filters lose the A2 advantage. |
+| A4 | 22.83 | 30.69 | 61.03 | Extra depth does not recover it. |
+
+For every Stage 2 model, early-life RUL was harder to predict than near-failure RUL. A2 still underestimated early-life RUL by 19.95 cycles on average, showing that early degradation remains ambiguous even in the strongest model.
+
+### Training-behavior evidence
+
+- A1 had 641 trainable parameters and selected epoch 14.
+- A2 had 1,729 parameters and selected epoch 21.
+- A3 had 1,473 parameters and selected epoch 1. Its training loss kept falling while validation loss worsened, which is direct evidence of overfitting rather than insufficient optimization.
+- A4 had 3,057 parameters and selected epoch 2. Its train-validation gap became still larger.
+- A3 has fewer parameters than A2, so parameter count alone does not explain the failure. The CNN's learned temporal pattern assumptions fit the development trajectories but did not generalize to held-out engines under this recipe.
+
+### Stage 2 provisional decision
+
+A2 is the strongest justified architecture so far. Before closing the CNN branch, run one controlled correction: repeat A3 with weight decay `0.0001` and change nothing else. Weight decay mildly discourages large weights and directly tests whether the observed train-validation gap can be reduced. If corrected A3 still fails the original A3-versus-A2 decision rule, stop CNN experimentation and use A2's manual temporal summaries for the 30/50/80-cycle window comparison.
+
 ## Plan-change log
 
 | Date | Evidence | Change | Effect on comparisons |
@@ -193,3 +241,4 @@ Proceed to Stage 2. B2 is the reference baseline for current-cycle sensor eviden
 | December 6, 2026 | A1 cannot be compared fairly with the all-cycle B2 result when A2-A4 require 50 cycles of history | Use the same 50-cycle-eligible endpoints for A1-A4 and add a `B2_50` ridge reference on those exact endpoints | Stage 2 architecture differences are no longer confounded by different samples |
 | December 6, 2026 | Too many outputs can weaken first-principles interpretation even when the runs are technically valid | Added an interpretability stop rule: reduce planned experimentation when the resulting evidence cannot be explained clearly and honestly | The run budget is now a ceiling rather than a target; fewer controlled comparisons take priority over exhaustive coverage |
 | December 6, 2026 | The first Stage 2 notebook attempt raised `NameError: datetime is not defined` before training because it depended on a skipped Phase 0 import | Made Stage 2 notebook cells import `datetime`, `timezone`, and `json` within their own section | No experimental comparison changed; the correction only makes the Stage 2 section independently executable |
+| December 6, 2026 | A2 substantially outperformed both CNNs, while A3 and A4 showed falling training loss but worsening validation loss | Permit exactly one A3 correction with weight decay `0.0001`; if it fails, stop the CNN branch and use A2 summaries for window testing | The correction changes only regularization and preserves the original comparator, split, seed, samples, and decision rule; it prevents open-ended CNN tuning |
