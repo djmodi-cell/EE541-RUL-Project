@@ -23,7 +23,7 @@ This is an implementation plan, not a claim that the experiments have already be
 - Simple baselines before neural networks.
 - A shallow current-cycle multilayer perceptron (MLP), the same class of model with simple temporal summaries, and compact one-block and two-block one-dimensional convolutional neural networks (1D CNNs).
 - A controlled 30-versus-50-cycle comparison; 80 cycles is conditional on a clear 50-cycle gain.
-- A small, sequential hyperparameter investigation on the selected CNN.
+- A small, sequential hyperparameter investigation on the selected shallow MLP.
 - Three seeds for the final selected neural configuration only.
 - Error analysis by RUL range, sensor contribution, failure cases, and predicted RUL trajectories.
 - One final evaluation on the official test set after every choice is frozen.
@@ -181,21 +181,25 @@ Run one final coverage audit before freezing the window policy. A single adaptiv
 
 Select adaptive W80 only if it improves RMSE by at least 2%, worsens MAE by no more than 1%, and increases absolute near-failure bias by no more than 2 cycles. Otherwise select adaptive W50. This is a deployment-coverage check, not an invitation to test more window lengths.
 
+**Executed coverage result:** adaptive W50 achieved RMSE 33.51 and MAE 22.82; adaptive W80 achieved RMSE 34.77 and MAE 24.03 on the same cycle-30+ endpoints. W80 worsened RMSE by 3.77% and MAE by 5.29% and failed the guardrails. Select adaptive W50 and close the window branch. The large difference from the strict cycle-80+ scores is expected because the coverage audit includes 1,000 additional, earlier and harder validation endpoints; scores from the two endpoint populations must not be compared as if they were the same task.
+
 ## Stage 4: Run a focused hyperparameter investigation
 
-Use only the selected Stage 2 architecture and selected window. Change one training choice at a time. Reuse the base run whenever it already matches the comparison.
+Use only the selected shallow A2 architecture and adaptive-W50 history rule. Change one training choice at a time. Reuse the clean adaptive-W50 run whenever it already matches the comparison.
 
 | Investigation | Configurations | Maximum new runs | What to learn |
 | --- | --- | ---: | --- |
 | Learning rate | 0.0003, 0.001, 0.003 | 2 | Slow learning, stable convergence, or oscillation |
 | Batch size | 32 versus 64 | 1 | Gradient noise, runtime, and generalization |
 | Weight decay | 0 versus 0.0001 | 1 | Whether mild regularization reduces the train-validation gap |
-| Schedule | Fixed rate versus ReduceLROnPlateau | 1 | Whether late learning-rate reduction produces a real validation gain |
-| Optimizer recipe | Selected Adam recipe versus one predeclared momentum-SGD recipe | 1 | How optimizer behavior changes convergence; this is a recipe comparison, not a universal optimizer claim |
+| Schedule | Fixed rate versus ReduceLROnPlateau | Conditional | Run only if the selected fixed-rate trace plateaus before useful convergence |
+| Optimizer recipe | Selected Adam recipe versus one predeclared momentum-SGD recipe | Conditional | Run only if Adam shows instability not explained by learning rate |
 
 Apply the chosen value from one row before moving to the next row. Do not run the Cartesian product of all values.
 
 **Decision:** accept a more complex training choice when it improves RMSE by at least 1%, clearly improves stability, or reduces computation without meaningful metric loss. Otherwise keep the simpler recipe.
+
+Begin with the learning-rate screen only. Compare Adam rates 0.0003 and 0.003 with the reused 0.001 baseline on identical endpoints. This directly tests step size: too small may learn slowly within 60 epochs, while too large may overshoot useful minima or fluctuate. After this result, evaluate whether batch size and weight decay still answer distinct questions. Scheduler and SGD are not automatic runs.
 
 ## Stage 5: Confirm the selected model
 
@@ -268,7 +272,7 @@ Completed Stage 1 and Stage 2 runs remain preserved as evidence. From the start 
 - 1 core W30 run because the verified W50 A2 result is reused.
 - 2 conditional common-endpoint fits only if the predeclared W80 gate passes: one W50 control and one W80 candidate.
 - 2 adaptive-history coverage fits only because W80 passed but cannot cover every test history under a strict window rule.
-- Up to 6 sequential hyperparameter runs, which may be cut before Stage 4 when Stage 3 evidence is reviewed.
+- Up to 4 core sequential hyperparameter runs: two learning-rate candidates, one batch-size candidate, and one weight-decay candidate. Scheduler and SGD are conditional only.
 - 2 additional seed runs because one matching seed-541 run is reused.
 - 1 final official test evaluation with the frozen model.
 

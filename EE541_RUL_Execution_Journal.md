@@ -39,8 +39,8 @@ An underperforming or unstable run is still useful if it teaches us why a method
 | 0 | Validate FD001, targets, split, normalization, windows, and metrics | Completed locally; remote replication queued | Passed from clean commit `14e3ea8`; Colab was still allocating a free T4 |
 | 1 | Establish constant, cycle-only, and sensor baselines | Completed locally; Colab replication ready | Clean run from commit `e1af7b2`; B2 passed the predeclared gate |
 | 2 | Compare controlled neural architecture additions | Completed | Shallow A2 retained after the bounded depth audit; CNN and depth branches closed |
-| 3 | Compare temporal context and define a deployable history rule | Adaptive-history coverage audit in progress | W80 won the strict long-history audit; compare adaptive W50 and W80 on cycle-30+ endpoints |
-| 4 | Investigate a small sequence of training choices | Not started | Select architecture and window first |
+| 3 | Compare temporal context and define a deployable history rule | Completed | Adaptive W50 selected; window branch closed |
+| 4 | Investigate a small sequence of training choices | Learning-rate screen in progress | Reuse 0.001 baseline; train only 0.0003 and 0.003 candidates |
 | 5 | Confirm the frozen model across three seeds | Not started | Freeze all modeling choices |
 | 6 | Analyze RUL bands, sensors, failures, and trajectories | Not started | Reuse saved validation predictions and checkpoints |
 | 7 | Evaluate the official test set once | Not started | Freeze the full pipeline and reporting rules |
@@ -337,6 +337,33 @@ W80 improved RMSE by 13.13% and MAE by 12.96%. It improved RMSE in every RUL ban
 - **Hypothesis:** adaptive W80 will retain the benefit of longer history for mature trajectories while naturally using the available history for shorter trajectories.
 - **Decision:** select adaptive W80 only if it improves RMSE by at least 2%, worsens MAE by no more than 1%, and increases absolute near-failure bias by no more than 2 cycles. Otherwise select adaptive W50. After this comparison, close the window branch.
 
+### Adaptive-history coverage result
+
+- **Execution:** Google Colab, Tesla T4, clean commit `4a9c788`, evidence directory `stage3_coverage_4a9c7882_20261206T103804Z` in Drive.
+- **Fair samples:** both models used the same 14,137 cycle-30+ training endpoints and 3,594 cycle-30+ validation endpoints.
+
+| Maximum history | RMSE | MAE | Signed bias | NASA score | Near-failure RMSE | Early-life RMSE | Negative predictions |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Adaptive W50 | **33.51** | **22.82** | -1.07 | 1,710,743 | 11.81 | **49.98** | 154 |
+| Adaptive W80 | 34.77 | 24.03 | -0.07 | **1,530,777** | **11.73** | 52.33 | **78** |
+
+Adaptive W80 reduced the NASA score and negative predictions, but it worsened RMSE by 3.77%, MAE by 5.29%, middle-life error, early-life error, and absolute near-failure bias. It failed the selection guardrails. This mixed result suggests that 80-cycle summaries help when all cases have long histories, but one model has more difficulty learning a consistent mapping when its summary length changes from 30 up to 80 cycles across the full deployable population.
+
+The adaptive scores are higher than the strict cycle-80+ scores because the adaptive audit includes 1,000 additional and earlier validation endpoints. Early-life RUL is less identifiable from the sensors, so this is a harder evaluation population. This is a sample-population effect, not evidence that the code regressed.
+
+**Decision:** select adaptive W50. At inference, use the most recent `min(50, observed cycles)` cycles after at least 30 observed cycles. This covers all observed FD001 test histories without padding or model switching. Close Stage 3; do not test more window lengths.
+
+## Stage 4: Sequential hyperparameter investigation
+
+### Pre-run declaration for learning rate
+
+- **Fixed choices:** adaptive W50 shallow A2, identical engines and cycle-30+ endpoints, 52 inputs, Adam, batch size 64, zero weight decay, seed 541, and the same early-stopping rule.
+- **Baseline:** reuse learning rate 0.001 from the selected adaptive-W50 run.
+- **Candidates:** train only 0.0003 and 0.003. These bracket the baseline by roughly one order of magnitude without creating a dense grid.
+- **Question:** does a smaller step learn too slowly within the epoch budget, and does a larger step converge faster or overshoot?
+- **Decision:** change the rate only for at least 1% RMSE improvement, MAE deterioration no greater than 1%, and an increase in absolute near-failure bias no greater than 2 cycles. Otherwise retain 0.001.
+- **Scope rule:** batch size and weight decay remain one-run questions after the rate decision. A scheduler or SGD run requires a specific unresolved trace pattern; neither is automatic.
+
 ## Plan-change log
 
 | Date | Evidence | Change | Effect on comparisons |
@@ -357,3 +384,5 @@ W80 improved RMSE by 13.13% and MAE by 12.96%. It improved RMSE in every RUL ban
 | December 6, 2026 | Source reinspection confirmed that 30-50 cycles is a suggested starting range, 50 is not a known optimum, and 80 is not required | Narrow Stage 3 to one new W30 run against the existing W50 reference; make W80 conditional on a clear W50 gain | The core comparison still satisfies the required window analysis while avoiding an unjustified long-window run and its short-history coverage problem |
 | December 6, 2026 | W50 improved RMSE by 7.88% and MAE by 9.21% over W30 on identical endpoints, passing the W80 trigger | Run a bounded W50-versus-W80 audit on newly aligned cycle-80+ endpoints | Two fits are required to isolate history length from the smaller training set; no other window lengths are opened |
 | December 6, 2026 | W80 improved RMSE by 13.13% and MAE by 12.96% over W50 on cycle-80+ endpoints, but 23 test engines have shorter histories | Compare one adaptive W50 control with one adaptive W80 candidate on identical cycle-30+ endpoints | The audit tests a deployable coverage rule without padding or a multi-model fallback; the window branch closes after this decision |
+| December 6, 2026 | Adaptive W80 worsened RMSE by 3.77% and MAE by 5.29% on the full deployable endpoint population | Select adaptive W50 and close the window branch | The project uses one model with up to 50 cycles of available history; no padding, switching, or extra window search is added |
+| December 6, 2026 | Architecture and history policy are frozen, and the interpretability budget should remain bounded | Start Stage 4 with only two learning-rate candidates against the reused baseline; keep scheduler and optimizer conditional | The first hyperparameter comparison isolates optimizer step size without running a Cartesian grid |

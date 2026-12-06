@@ -1,0 +1,19 @@
+{
+  "stage": "stage4_learning_rate_screen",
+  "split_seed": 541,
+  "validation_fraction": 0.2,
+  "maximum_window_length": 50,
+  "minimum_history": 30,
+  "baseline_learning_rate": 0.001,
+  "candidate_learning_rates": [0.0003, 0.003],
+  "batch_size": 64,
+  "maximum_epochs": 60,
+  "early_stopping_patience": 10,
+  "minimum_validation_loss_change": 0.0001,
+  "weight_decay": 0.0,
+  "hidden_width": 32,
+  "prediction_clipping": "none",
+  "minimum_rmse_improvement_percent": 1.0,
+  "maximum_mae_deterioration_percent": 1.0,
+  "near_failure_absolute_bias_tolerance_cycles": 2.0
+}
