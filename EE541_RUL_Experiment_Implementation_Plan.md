@@ -124,11 +124,14 @@ Use the same validation engines and report RMSE, MAE, signed bias, and NASA scor
 
 Keep these networks compact. Use the same starting training recipe and seed. Do not tune each architecture independently before comparing them.
 
+For a fair architecture comparison, all four neural models use only endpoints with at least 50 cycles of history. Refit the Stage 1 ridge model on these same training endpoints and evaluate it on these same validation endpoints as `B2_50`. This is a reference calculation, not an additional modeling hypothesis. Compare A1 with `B2_50`, A2 with A1, A3 with A2, and A4 with A3.
+
 For every model, preserve raw predictions and report their minimum, maximum, and number below zero. Primary metrics use the raw predictions. If neural models also produce physically impossible negative RUL values, add at most one controlled comparison using a nonnegative output function; do not silently clip predictions.
 
 **Decision rules:**
 
 - Prefer a neural model only when its RMSE improves by at least 2% over the simpler comparison and its MAE and near-failure behavior do not meaningfully deteriorate.
+- Define “do not meaningfully deteriorate” before training as: MAE increases by no more than 1%, and absolute near-failure bias increases by no more than 2 cycles.
 - If A4 is within 1% RMSE of A3, choose A3 because it is simpler.
 - If a model is unstable, preserve the failed run and explain the training behavior before attempting one justified correction.
 

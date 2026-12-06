@@ -37,8 +37,8 @@ An underperforming or unstable run is still useful if it teaches us why a method
 | Phase | Purpose | Status | Evidence or next gate |
 | --- | --- | --- | --- |
 | 0 | Validate FD001, targets, split, normalization, windows, and metrics | Completed locally; remote replication queued | Passed from clean commit `14e3ea8`; Colab was still allocating a free T4 |
-| 1 | Establish constant, cycle-only, and sensor baselines | Ready | Define baseline hypotheses and decision rules before fitting |
-| 2 | Compare controlled neural architecture additions | Not started | Baselines must show a trustworthy reference |
+| 1 | Establish constant, cycle-only, and sensor baselines | Completed locally; Colab replication ready | Clean run from commit `e1af7b2`; B2 passed the predeclared gate |
+| 2 | Compare controlled neural architecture additions | Implementation completed; training not started | Local data-shape tests pass; sync the clean Stage 2 commit to Colab |
 | 3 | Compare 30, 50, and 80-cycle windows | Not started | Select CNN depth first |
 | 4 | Investigate a small sequence of training choices | Not started | Select architecture and window first |
 | 5 | Confirm the frozen model across three seeds | Not started | Freeze all modeling choices |
@@ -108,6 +108,72 @@ The Phase 0 gate passed. We may proceed to the three Stage 1 baselines. No neura
 - **Prediction rule:** Baseline predictions are evaluated without clipping. Negative values, if any, are counted and interpreted rather than hidden.
 - **Compute choice:** These small scikit-learn regressions run on CPU. A GPU would add startup and data-transfer overhead without a meaningful speed benefit.
 
+### Stage 1 execution trace
+
+- **Authoritative run:** commit `e1af7b28de34bc75a3202e7f2df5417bbe191df2`, with `dirty: false`.
+- **Runtime:** Python 3.13.9 on CPU with 8 logical threads. Model fitting and evaluation took 0.57 seconds.
+- **Samples:** 16,457 training cycles from 80 engines and 4,174 validation cycles from 20 different engines.
+- **Trace root:** `artifacts/stage1/` locally. The folder is excluded from Git because it contains generated evidence, not source code.
+- **Stage trace:** `stage1_summary.json` stores configuration, environment, Git provenance, data counts, metrics, diagnostics, and the stage decision.
+- **Per-run traces:** each of `B0/`, `B1/`, and `B2/` stores `metrics.json` and `predictions.csv` containing engine ID, cycle, true RUL, and raw predicted RUL.
+- **Colab trace rule:** the notebook writes the same structure to a unique `MyDrive/EE541_Project/online_runs/stage1_<commit>_<timestamp>/` folder. A remote result will be claimed only after that artifact exists and its commit matches the synchronized Git commit.
+
+### Stage 1 results
+
+| Run | Model | RMSE | MAE | Signed bias | NASA score | Negative predictions |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| B0 | Training-target mean | 69.95 | 57.48 | -1.61 | 568,500,674 | 0 |
+| B1 | Cycle-only linear regression | 48.04 | 37.82 | -2.80 | 4,849,580 | 149 |
+| B2 | Ridge on cycle plus current retained features | 41.77 | 32.54 | +0.43 | 3,093,889 | 197 |
+
+B2 reduced RMSE by 13.1% and MAE by 13.9% relative to B1. It therefore passed every predeclared criterion and supports the hypothesis that current sensor measurements contain degradation information beyond engine age.
+
+### RUL-range evidence
+
+| RUL range | B1 RMSE | B2 RMSE | B1 bias | B2 bias | Interpretation |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Near failure, 0-30 | 45.52 | 27.59 | +29.54 | +2.63 | Sensors greatly reduce dangerous late predictions near failure. |
+| Middle life, 31-125 | 37.63 | 37.02 | +13.07 | +21.73 | RMSE changes little and B2 overestimates more; this remains a weakness. |
+| Early life, above 125 | 58.49 | 50.44 | -33.16 | -24.85 | Both models underestimate long remaining life; sensors help but do not solve ambiguity early in life. |
+
+For these baselines, later cycles near failure are easier to predict than early-life cycles once sensors are included. This supports the idea that degradation becomes more visible near failure, but it is only preliminary evidence from a current-cycle linear model, not a final project conclusion.
+
+### What Stage 1 taught us
+
+- **Age is informative but insufficient.** B1 substantially improves over a constant prediction, yet engines with the same cycle count can have different remaining lifetimes.
+- **Sensors add useful evidence.** B2 improves both main error metrics and sharply reduces near-failure overestimation.
+- **Aggregate bias can hide local bias.** B2's overall signed bias is near zero because middle-life overestimation and early-life underestimation partly cancel.
+- **A lower RMSE does not make every output valid.** B2 still produces 197 negative RUL predictions. These raw failures remain preserved rather than clipped away.
+- **NASA score exposes safety-relevant late predictions.** B2 improves the overall NASA score, but its middle-life NASA score is worse than B1 because positive errors are penalized more strongly.
+
+### Stage 1 decision
+
+Proceed to Stage 2. B2 is the reference baseline for current-cycle sensor evidence. Every neural run must preserve raw predictions and report negative-output counts. If neural models repeat the physically impossible negative-RUL behavior, the plan permits one controlled nonnegative-output comparison rather than silent clipping.
+
+### Stage 2 pre-run declaration
+
+- **A1 hypothesis:** A shallow multilayer perceptron may improve over ridge regression because nonlinear combinations of current measurements can represent relationships that one linear equation cannot.
+- **A2 hypothesis:** Adding each feature's 50-cycle mean and slope may improve over A1 because recent level and direction summarize degradation history before learned temporal filters are introduced.
+- **A3 hypothesis:** A one-block one-dimensional convolutional neural network may improve over A2 because it can learn short ordered temporal patterns that fixed mean and slope summaries cannot express.
+- **A4 hypothesis:** A second convolutional block may capture wider or more abstract temporal patterns, but it is justified only if its measurable gain exceeds the simplicity margin.
+- **Fair comparison:** A1 through A4 use the same 80 training engines, 20 validation engines, seed, 50-cycle-eligible endpoints, linear RUL target, normalization fitted on training engines, optimizer recipe, batch size, learning rate, early-stopping rule, and metric code. Only the representation or network depth changes.
+- **Fair baseline:** `B2_50` refits ridge regression on the identical 50-cycle-eligible training endpoints and evaluates the identical validation endpoints used by A1. This prevents a sample-selection difference from being mistaken for a nonlinear-model improvement.
+- **Tensor shapes:** A1 receives `batch × (1 + F)`, A2 receives `batch × (1 + 3F)`, and each CNN receives `batch × (1 + F) × 50`, where `F` is the number of retained features and the added channel is standardized cycle.
+- **Training recipe:** Adam, learning rate 0.001, batch size 64, raw linear RUL targets standardized using training targets only, maximum 60 epochs, and early stopping after 10 epochs without sufficient validation-loss improvement.
+- **Decision rule:** A candidate must reduce RMSE by at least 2%, increase MAE by no more than 1%, and increase absolute near-failure bias by no more than 2 cycles relative to its simpler comparator. If A4 is within 1% RMSE of A3, select A3.
+- **Failure rule:** Preserve raw predictions, negative-output counts, every epoch's losses, the best checkpoint, and the last resumable checkpoint. Do not clip predictions or silently restart an unstable run.
+- **Compute rule:** Select CUDA when available and record the accelerator; otherwise record explicit CPU fallback. Mixed precision is enabled only for CUDA.
+
+### Stage 2 implementation created
+
+- `configs/stage2.json`: fixed comparison recipe and numerical decision thresholds.
+- `src/ee541_rul/stage2_data.py`: aligned current-cycle, manual-summary, and full-window representations with training-only statistics.
+- `src/ee541_rul/models.py`: compact shallow MLP and one- or two-block 1D CNN definitions.
+- `src/ee541_rul/training.py`: repeatable training, early stopping, epoch traces, best and last checkpoints, mixed precision, and resume support.
+- `scripts/run_stage2_architectures.py`: fair B2 reference, A1-A4 execution, metrics, raw predictions, pairwise decisions, and stage summary.
+- `tests/test_stage2_data.py` and `tests/test_stage2_models.py`: representation alignment and model-interface tests; PyTorch model tests run in Colab when the framework is available.
+- `online/EE541_RUL_Project.ipynb`: persistent Stage 2 Drive run with explicit resume support.
+
 ## Plan-change log
 
 | Date | Evidence | Change | Effect on comparisons |
@@ -116,3 +182,5 @@ The Phase 0 gate passed. We may proceed to the three Stage 1 baselines. No neura
 | December 6, 2026 | The verified workflow required one stable Drive data location before real runs | Set the Colab FD001 path to `MyDrive/EE541_Project/CMAPSSData/` | All remote phases will read the same three FD001 files; model comparisons are unaffected |
 | December 6, 2026 | The goal is to use the strongest free compute actually available rather than block on GPU allocation | Use CPU for data checks and classical baselines; neural code selects CUDA first and records any explicit CPU fallback | Device provenance becomes part of every run; fair comparisons must use the same device policy within a comparison |
 | December 6, 2026 | B2 must isolate the incremental contribution of sensors beyond age | Changed B2 from ridge on sensors alone to ridge on `cycle + current retained features` | B1 is now nested inside B2 conceptually, so the B1-to-B2 difference directly tests added sensor information |
+| December 6, 2026 | The clean B2 run improved error but produced 197 negative RUL predictions | Require every model to preserve raw predictions and report prediction range and negative counts; permit at most one controlled nonnegative-output comparison if neural models repeat the issue | Primary metrics remain comparable because no prediction clipping is applied |
+| December 6, 2026 | A1 cannot be compared fairly with the all-cycle B2 result when A2-A4 require 50 cycles of history | Use the same 50-cycle-eligible endpoints for A1-A4 and add a `B2_50` ridge reference on those exact endpoints | Stage 2 architecture differences are no longer confounded by different samples |
