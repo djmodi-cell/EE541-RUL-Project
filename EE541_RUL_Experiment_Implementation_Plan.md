@@ -237,6 +237,8 @@ For the selected model, replace one standardized channel at a time with zero, wh
 
 This is an inference-time occlusion analysis. It requires evaluation passes but no retraining. State that correlated sensors can share information, so a small individual effect does not prove that a sensor is useless.
 
+For the summary MLP, occluding one retained channel means setting its standardized current value, window mean, and window slope to zero together. Keep the standardized cycle input unchanged. Rank all retained channels, then report sensor channels separately from operating settings.
+
 ### Failure cases
 
 - Rank validation engines by their endpoint absolute error and by their worst trajectory error.

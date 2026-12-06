@@ -86,7 +86,7 @@ This section preserves the learning and decision nuances that can disappear in a
 | 3 | Compare temporal context and define a deployable history rule | Completed | Adaptive W50 selected; window branch closed |
 | 4 | Investigate a small sequence of training choices | Completed | Original recipe retained; scheduler and SGD not triggered |
 | 5 | Confirm the frozen model across three seeds | Completed | RMSE and MAE stable; configuration remains frozen |
-| 6 | Analyze RUL bands, sensors, failures, and trajectories | Ready | Reuse seed-541 validation predictions and checkpoint |
+| 6 | Analyze RUL bands, sensors, failures, and trajectories | In progress | Reuse seed-541 validation predictions and checkpoint; no training |
 | 7 | Evaluate the official test set once | Not started | Freeze the full pipeline and reporting rules |
 
 ## Phase 0: Data and metric foundation
@@ -473,6 +473,18 @@ Batch 32 made twice as many optimizer updates per epoch and improved near-failur
 RMSE varied by only 0.11 cycles and MAE by 0.05 cycles across seeds, so overall error is stable to initialization and minibatch order. NASA score varied much more proportionally because its exponential penalty magnifies a few large positive or negative errors. That metric variation is a reason to analyze failures, not a reason to choose the best seed.
 
 **Decision:** keep the configuration frozen. Use the predeclared seed-541 checkpoint for Stage 6 validation analysis and report the three-seed distribution. Do not tune again and do not replace seed 541 with the numerically best validation seed.
+
+## Stage 6: Frozen-model analysis
+
+### Pre-run declaration
+
+- **No new fitting:** load the seed-541 best checkpoint and reproduce its saved validation predictions before analysis.
+- **RUL ranges:** report the already predeclared near-failure, middle-life, and early-life metrics. Do not redefine bands after seeing errors.
+- **Channel contribution:** set one standardized retained channel's current value, mean, and slope to zero at inference. Zero is the training mean in standardized units. Rank the resulting RMSE increase. Report sensor channels separately from operating settings.
+- **Interpretation limit:** occlusion measures how much this fitted model depends on a channel when it is removed. Correlated channels can substitute for each other, so a small individual increase does not prove a sensor is physically unimportant.
+- **Failure ranking:** rank validation engines by mean absolute trajectory error and preserve the five worst. Record worst cycle, terminal error, upward prediction steps, and prediction volatility.
+- **Trajectory selection:** select strong, median, and failure engines by the recorded engine-level error ranking, not by visual preference. Plot predicted and true RUL over cycles.
+- **Decision boundary:** Stage 6 explains behavior; it does not reopen architecture, window, or hyperparameter selection.
 
 ## Plan-change log
 
