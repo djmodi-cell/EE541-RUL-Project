@@ -68,6 +68,14 @@ This section preserves the learning and decision nuances that can disappear in a
 - **Rejected:** selecting seed 543 because it has the lowest RMSE or NASA score; that would be validation-set selection disguised as reproducibility analysis.
 - **Uncertainty:** failure cases may differ by seed even when average errors are stable, so detailed analysis should avoid universal claims from one trajectory.
 
+### What the frozen-model analysis taught
+
+- **Observation:** RMSE rises from 11.81 near failure to 25.75 in middle life and 49.98 early in life. Occluding sensors 20, 21, 15, 2, and 7 caused the largest RMSE increases. Even the strongest engine trajectory contained many upward prediction steps.
+- **Deep-learning idea:** supervised regression learns statistical associations in the sampled data, not a guaranteed physical degradation law. Near failure, sensor changes are more distinctive. Early in life, several engines can have similar measurements but very different eventual lifetimes, so the target is less identifiable. A pointwise MLP also has no loss term forcing predictions to decline smoothly over time.
+- **Decision:** report early-life ambiguity, channel dependence, negative outputs, and trajectory non-monotonicity as limitations. Do not hide them with post-hoc clipping or smoothing before the frozen test evaluation.
+- **Rejected:** claiming occlusion proves physical causality, removing low-ranked correlated sensors, or adding a monotonic model after validation analysis. Each would require a new hypothesis and retraining branch.
+- **Uncertainty:** occlusion effects can be shared among correlated sensors, and one seed's detailed trajectory failures may not reproduce identically even though overall metrics are stable.
+
 ## Execution workflow
 
 - **Local workspace:** authoritative source edits, tests, documentation, and Git history.
@@ -86,8 +94,8 @@ This section preserves the learning and decision nuances that can disappear in a
 | 3 | Compare temporal context and define a deployable history rule | Completed | Adaptive W50 selected; window branch closed |
 | 4 | Investigate a small sequence of training choices | Completed | Original recipe retained; scheduler and SGD not triggered |
 | 5 | Confirm the frozen model across three seeds | Completed | RMSE and MAE stable; configuration remains frozen |
-| 6 | Analyze RUL bands, sensors, failures, and trajectories | In progress | Reuse seed-541 validation predictions and checkpoint; no training |
-| 7 | Evaluate the official test set once | Not started | Freeze the full pipeline and reporting rules |
+| 6 | Analyze RUL bands, sensors, failures, and trajectories | Completed | Required inference analyses and plots saved; no training added |
+| 7 | Evaluate the official test set once | Ready | Frozen seed-541 checkpoint and raw-output policy |
 
 ## Phase 0: Data and metric foundation
 
@@ -486,6 +494,43 @@ RMSE varied by only 0.11 cycles and MAE by 0.05 cycles across seeds, so overall 
 - **Trajectory selection:** select strong, median, and failure engines by the recorded engine-level error ranking, not by visual preference. Plot predicted and true RUL over cycles.
 - **Decision boundary:** Stage 6 explains behavior; it does not reopen architecture, window, or hyperparameter selection.
 
+### Stage 6 result
+
+- **Execution:** Google Colab, Tesla T4, clean commit `9d5841c`, evidence directory `stage6_analysis_9d5841c8_20261206T105916Z` in Drive.
+- **Checkpoint reproduction:** the reloaded seed-541 checkpoint reproduced the saved validation predictions within the predeclared 0.1-cycle tolerance.
+
+#### Error changes with RUL
+
+| RUL range | Samples | RMSE | MAE | Signed bias | Interpretation |
+|---|---:|---:|---:|---:|---|
+| Near failure, 0-30 | 620 | **11.81** | **9.18** | -3.05 | Most accurate; degradation evidence is strongest. |
+| Middle life, 31-125 | 1,897 | 25.75 | 18.65 | +12.53 | Model tends to overestimate remaining life. |
+| Early life, above 125 | 1,077 | 49.98 | 38.02 | -23.88 | Hardest; long-life engines are compressed toward typical lifetimes. |
+
+Later-life predictions are substantially more accurate than early-life predictions. The model underestimates long early-life RUL because early sensor states do not uniquely reveal when degradation will accelerate. This is a data-identifiability limitation as well as a modeling limitation.
+
+#### Sensor dependence from inference-time occlusion
+
+| Rank | Sensor | Physical quantity | RMSE increase when removed |
+|---:|---|---|---:|
+| 1 | s20 | W31, high-pressure-turbine coolant bleed | +7.13 |
+| 2 | s21 | W32, low-pressure-turbine coolant bleed | +4.51 |
+| 3 | s15 | Bypass ratio | +4.02 |
+| 4 | s2 | T24, low-pressure-compressor outlet temperature | +3.24 |
+| 5 | s7 | P30, high-pressure-compressor outlet pressure | +2.66 |
+
+The frozen model depends most strongly on turbine coolant-flow, bypass-ratio, compressor-temperature, and compressor-pressure signals. This is model dependence, not proof of physical causality. Correlated sensors can substitute for each other, so lower individual occlusion effects do not establish irrelevance.
+
+#### Failure cases and trajectory behavior
+
+- Engine 96 was the worst by mean trajectory absolute error: 50.33 cycles. At cycle 61, true RUL was 275 but the model predicted 115, an underestimation of about 160 cycles. Its unusually long 336-cycle life supports the hypothesis that the model compresses rare long-life engines toward the training population's typical range.
+- Engines 65 and 28 showed large positive middle-life errors, predicting substantially more remaining life than truth. These cases help explain the positive middle-life bias and are operationally important because late predictions receive the steeper NASA penalty.
+- Objectively selected trajectories were engine 89 (strong), 30 (median), and 96 (failure). Their upward-step fractions were 46.5%, 43.9%, and 46.7%. Even when average error is low, nearby predictions frequently rise rather than decrease.
+- The non-monotonicity is expected from a pointwise MLP: it sees a summary at each endpoint but is not trained with a trajectory-smoothness or monotonic-decline constraint. Preserve this as a limitation rather than smoothing predictions after the fact.
+- Negative terminal predictions remained in all three cases. Raw predictions are retained for honest comparison; no clipping rule is introduced after validation analysis.
+
+**Decision:** Stage 6 is complete. The model and reporting policy remain frozen. Proceed once to the official test evaluation using seed 541, adaptive W50 summaries, and raw outputs.
+
 ## Plan-change log
 
 | Date | Evidence | Change | Effect on comparisons |
@@ -513,3 +558,4 @@ RMSE varied by only 0.11 cycles and MAE by 0.05 cycles across seeds, so overall 
 | December 6, 2026 | Batch 32 failed the MAE guardrail and weight decay worsened both RMSE and MAE | Retain the original batch 64 and zero-decay recipe; close Stage 4 | The final recipe is frozen and scheduler/SGD are omitted because no unresolved optimization failure remains |
 | December 6, 2026 | Final-seed confirmation must vary training randomness without changing the engine partition | Add a separate `training_seed` while preserving split seed 541 | Seeds 541, 542, and 543 measure initialization/minibatch variation on identical data |
 | December 6, 2026 | Three frozen-configuration seeds produced RMSE 33.36 ± 0.11 and MAE 22.84 ± 0.05, while NASA score was more variable | Keep the model frozen and use the predeclared seed-541 checkpoint for detailed analysis | Stage 6 analyzes error structure and failures; it does not select the best validation seed |
+| December 6, 2026 | Frozen-model analysis showed near-failure RMSE 11.81 versus early-life RMSE 49.98, strong dependence on sensors 20/21/15/2/7, and frequent upward trajectory steps | Preserve early-life ambiguity, correlated-sensor caveats, negative outputs, and non-monotonicity as reportable limitations | Stage 6 closes without retraining, clipping, smoothing, or removing sensors; the frozen pipeline is ready for one test evaluation |

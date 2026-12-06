@@ -263,6 +263,8 @@ Inspect whether predictions follow the downward degradation trend, fluctuate sha
 - Explain what each comparison taught about model capacity, temporal context, optimization, or the data.
 - Report model size and runtime so that a small metric gain is not presented as automatically worthwhile.
 
+**Executed Stage 6 result:** near-failure RMSE was `11.81`, middle-life RMSE was `25.75`, and early-life RMSE was `49.98`, so later-life predictions were much more accurate. Sensors 20, 21, 15, 2, and 7 caused the largest RMSE increases under grouped current/mean/slope occlusion. Objectively selected strong, median, and failure trajectories all showed frequent upward prediction steps, confirming that the pointwise MLP does not enforce monotonic degradation. These findings are reported as limitations and do not reopen training.
+
 ## Stage 7: Final official test evaluation
 
 Run this stage once after all choices are frozen.
