@@ -8,6 +8,8 @@ The governing rule is simple:
 
 > Every training run must answer one stated question. If a run does not change a decision or explain model behavior, we do not run it.
 
+> **Interpretability stop rule:** If the planned runs, outputs, metrics, or comparisons become too numerous to explain clearly from first principles, reduce the experiment scope before training more models. Prefer fewer controlled comparisons that we can understand honestly over broader experimentation that produces results we cannot interpret.
+
 The project's deeper goal is to build an understanding of deep learning from fundamentals. Each stage must therefore explain the new technique before using it, state what capability it adds, predict what we expect it to change, and compare that expectation with the observed evidence. A result is useful even when performance does not improve, provided we interpret the failure honestly and explain what it teaches us about the model, training process, or data.
 
 This is an implementation plan, not a claim that the experiments have already been completed.
@@ -228,6 +230,8 @@ Run this stage once after all choices are frozen.
 - Do not use the test result to return to model selection.
 
 ## Run budget
+
+The run budget is a maximum, not a target. We may cut it further when accumulated outputs become difficult to connect to one hypothesis, one controlled change, and one defensible conclusion.
 
 The core plan has a maximum of:
 
