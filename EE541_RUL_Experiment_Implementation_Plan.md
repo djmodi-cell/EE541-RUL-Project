@@ -217,6 +217,8 @@ Complete Stage 4 with two sequential one-factor controls. First compare batch si
 
 This stage measures training variation. It does not reopen architecture or hyperparameter search.
 
+**Executed seed result:** seeds 541, 542, and 543 produced RMSE `33.51`, `33.31`, and `33.27`, for mean `33.36` and population standard deviation `0.11`. MAE mean was `22.84` with standard deviation `0.05`. NASA score varied more because its exponential penalty is sensitive to a small number of large errors. Keep the configuration frozen and use the predeclared seed-541 checkpoint for detailed validation analysis; do not select the numerically best seed after seeing validation results.
+
 ## Stage 6: Produce the required analysis without extra model training
 
 ### Error by RUL range

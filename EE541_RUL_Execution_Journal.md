@@ -24,6 +24,50 @@ Each experiment follows this sequence:
 
 An underperforming or unstable run is still useful if it teaches us why a method, assumption, or training choice did not work.
 
+## Plain-language reasoning trace
+
+This section preserves the learning and decision nuances that can disappear in a metrics-only summary. Each entry records the observation, the deep-learning idea, the decision, rejected alternatives, and remaining uncertainty. New material decisions will add an entry here as well as the detailed phase record.
+
+### Why the shallow summary MLP survived the architecture study
+
+- **Observation:** current values plus 50-cycle mean and slope outperformed current-only inputs and both temporal CNNs. Adding MLP depth also worsened overall and early-life error, although it improved some near-failure behavior.
+- **Deep-learning idea:** useful representation can matter more than model complexity. The mean provides recent level; the slope provides direction of change. Once these informative summaries exist, extra convolutional or fully connected capacity can fit training patterns that do not transfer to unseen engines.
+- **Decision:** retain one hidden layer with 32 units and the current/mean/slope representation.
+- **Rejected:** more CNN regularization, widths, depths, and recurrent models. They lacked a new question after the bounded corrections failed.
+- **Uncertainty:** shallow A2 still produces some negative RUL values and struggles in early life; these are analysis targets, not reasons to reopen architecture search.
+
+### Why W80 was helpful and still not selected
+
+- **Observation:** on cases with at least 80 observed cycles, W80 beat W50 by 13.13% RMSE. Across the deployable cycle-30+ population, adaptive W80 was 3.77% worse in RMSE and 5.29% worse in MAE than adaptive W50.
+- **Deep-learning idea:** an experiment answers only for its sampled population. Long windows stabilize summaries for mature trajectories, but a single adaptive-W80 model sees summary statistics computed from widely varying history lengths. That distribution is harder to map consistently, especially in early life.
+- **Decision:** use adaptive W50: the most recent `min(50, observed cycles)` cycles after at least 30 observations.
+- **Rejected:** strict W80, which excludes 23 test engines; and a W30/W50/W80 model-switching system, which adds checkpoints and discontinuities without a course requirement.
+- **Uncertainty:** W80 remains useful evidence about long-history degradation; the conclusion is not that 80 cycles are universally unhelpful.
+
+### What the learning-rate screen taught
+
+- **Observation:** rate 0.0003 gained only 0.55% RMSE and took more than twice as long; 0.003 finished quickly but generalized worse; 0.001 gave the best balanced result.
+- **Deep-learning idea:** learning rate is the optimizer's step size. Small steps can refine slowly; large steps can cross useful parameter regions and settle quickly at a worse solution.
+- **Decision:** retain 0.001 rather than tuning intermediate values to validation noise.
+- **Rejected:** a dense learning-rate grid, scheduler, and SGD. Stable early stopping left no specific instability or late-plateau question.
+- **Uncertainty:** 0.0003 improved NASA score, showing that a hyperparameter can change rare large errors without materially improving the primary overall metrics.
+
+### What batch size and weight decay taught
+
+- **Observation:** batch 32 slightly improved RMSE and NASA score but worsened MAE beyond the guardrail and took longer. Weight decay 0.0001 worsened RMSE and MAE.
+- **Deep-learning idea:** smaller batches produce noisier gradient estimates and more updates per epoch; this can help some regions while hurting consistency. Weight decay discourages large weights, but it helps only when excessive parameter magnitude is a meaningful source of overfitting.
+- **Decision:** retain batch 64 and zero weight decay.
+- **Rejected:** more batch sizes and decay strengths because the first controlled changes did not reveal a promising direction.
+- **Uncertainty:** different metrics value different error patterns. The final report must show these tradeoffs instead of claiming one configuration dominates every measure.
+
+### What seed repetition means
+
+- **Observation:** RMSE and MAE were nearly identical across seeds, while NASA score varied more.
+- **Deep-learning idea:** random initialization and minibatch order lead to different parameter paths. Low RMSE/MAE variation suggests stable overall generalization; the exponential NASA score remains sensitive to a small number of large errors.
+- **Decision:** keep the configuration frozen, report all seeds, and use the predeclared seed-541 checkpoint for detailed validation analysis rather than choosing the best seed after seeing results.
+- **Rejected:** selecting seed 543 because it has the lowest RMSE or NASA score; that would be validation-set selection disguised as reproducibility analysis.
+- **Uncertainty:** failure cases may differ by seed even when average errors are stable, so detailed analysis should avoid universal claims from one trajectory.
+
 ## Execution workflow
 
 - **Local workspace:** authoritative source edits, tests, documentation, and Git history.
@@ -41,8 +85,8 @@ An underperforming or unstable run is still useful if it teaches us why a method
 | 2 | Compare controlled neural architecture additions | Completed | Shallow A2 retained after the bounded depth audit; CNN and depth branches closed |
 | 3 | Compare temporal context and define a deployable history rule | Completed | Adaptive W50 selected; window branch closed |
 | 4 | Investigate a small sequence of training choices | Completed | Original recipe retained; scheduler and SGD not triggered |
-| 5 | Confirm the frozen model across three seeds | In progress | Reuse seed 541 and train seeds 542 and 543 without tuning |
-| 6 | Analyze RUL bands, sensors, failures, and trajectories | Not started | Reuse saved validation predictions and checkpoints |
+| 5 | Confirm the frozen model across three seeds | Completed | RMSE and MAE stable; configuration remains frozen |
+| 6 | Analyze RUL bands, sensors, failures, and trajectories | Ready | Reuse seed-541 validation predictions and checkpoint |
 | 7 | Evaluate the official test set once | Not started | Freeze the full pipeline and reporting rules |
 
 ## Phase 0: Data and metric foundation
@@ -413,6 +457,23 @@ Batch 32 made twice as many optimizer updates per epoch and improved near-failur
 - **Reporting:** report all three runs plus mean and population standard deviation. Do not choose the best seed and do not reopen tuning.
 - **Implementation correction:** separate `training_seed` from `split_seed`; varying initialization must not change which engines belong to training and validation.
 
+### Seed-confirmation result
+
+- **Execution:** Google Colab, Tesla T4, clean commit `6a30902`, evidence directory `stage5_seeds_6a309029_20261206T105221Z` in Drive.
+- **Fairness:** all runs used the same engine split, endpoints, preprocessing, architecture, target, optimizer settings, and stopping rule. Only initialization and minibatch order changed.
+
+| Training seed | RMSE | MAE | Signed bias | NASA score | Best epoch |
+|---:|---:|---:|---:|---:|---:|
+| 541 | 33.51 | 22.82 | -1.07 | 1,710,743 | 10 |
+| 542 | 33.31 | **22.79** | -0.93 | 1,260,601 | 9 |
+| 543 | **33.27** | 22.92 | -0.93 | **1,145,769** | 8 |
+| Mean | 33.36 | 22.84 | -0.97 | 1,372,371 | — |
+| Population standard deviation | 0.11 | 0.05 | 0.07 | 243,815 | — |
+
+RMSE varied by only 0.11 cycles and MAE by 0.05 cycles across seeds, so overall error is stable to initialization and minibatch order. NASA score varied much more proportionally because its exponential penalty magnifies a few large positive or negative errors. That metric variation is a reason to analyze failures, not a reason to choose the best seed.
+
+**Decision:** keep the configuration frozen. Use the predeclared seed-541 checkpoint for Stage 6 validation analysis and report the three-seed distribution. Do not tune again and do not replace seed 541 with the numerically best validation seed.
+
 ## Plan-change log
 
 | Date | Evidence | Change | Effect on comparisons |
@@ -439,3 +500,4 @@ Batch 32 made twice as many optimizer updates per epoch and improved near-failur
 | December 6, 2026 | Learning-rate traces were stable and ended through normal early stopping | Run one batch-size control and one sequential weight-decay control; skip scheduler and SGD | Stage 4 retains coverage of gradient noise and regularization while cutting experiments that lack a data-driven trigger |
 | December 6, 2026 | Batch 32 failed the MAE guardrail and weight decay worsened both RMSE and MAE | Retain the original batch 64 and zero-decay recipe; close Stage 4 | The final recipe is frozen and scheduler/SGD are omitted because no unresolved optimization failure remains |
 | December 6, 2026 | Final-seed confirmation must vary training randomness without changing the engine partition | Add a separate `training_seed` while preserving split seed 541 | Seeds 541, 542, and 543 measure initialization/minibatch variation on identical data |
+| December 6, 2026 | Three frozen-configuration seeds produced RMSE 33.36 ± 0.11 and MAE 22.84 ± 0.05, while NASA score was more variable | Keep the model frozen and use the predeclared seed-541 checkpoint for detailed analysis | Stage 6 analyzes error structure and failures; it does not select the best validation seed |
