@@ -225,9 +225,25 @@ For every Stage 2 model, early-life RUL was harder to predict than near-failure 
 - A4 had 3,057 parameters and selected epoch 2. Its train-validation gap became still larger.
 - A3 has fewer parameters than A2, so parameter count alone does not explain the failure. The CNN's learned temporal pattern assumptions fit the development trajectories but did not generalize to held-out engines under this recipe.
 
-### Stage 2 provisional decision
+### Bounded A3 correction
 
-A2 is the strongest justified architecture so far. Before closing the CNN branch, run one controlled correction: repeat A3 with weight decay `0.0001` and change nothing else. Weight decay mildly discourages large weights and directly tests whether the observed train-validation gap can be reduced. If corrected A3 still fails the original A3-versus-A2 decision rule, stop CNN experimentation and use A2's manual temporal summaries for the 30/50/80-cycle window comparison.
+- **Authoritative correction:** commit `29c09fb16ce17eb33cf6e7e871dfc82ede3e1abd`, with `dirty: false`.
+- **Drive trace:** `MyDrive/EE541_Project/online_runs/stage2_a3r_29c09fb1_20261206T095134Z/`.
+- **Controlled change:** A3 weight decay changed from `0` to `0.0001`. The split, seed, samples, architecture, learning rate, batch size, early stopping, target, preprocessing, and raw-prediction policy remained fixed.
+
+| Model | RMSE | MAE | Near-failure RMSE | Near-failure bias | Best epoch |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A2 original | **27.65** | **19.12** | **9.40** | -2.23 | 21 |
+| A3 original | 38.53 | 28.67 | 23.98 | +12.48 | 1 |
+| A3 with weight decay | 38.53 | 28.68 | 23.98 | +12.48 | 1 |
+
+Weight decay produced no meaningful improvement. Corrected A3 remained 39.34% worse in RMSE and 49.99% worse in MAE than A2, while its best epoch stayed at 1. The correction therefore did not solve the generalization problem.
+
+The first two focused launches trained A3 and wrote per-run artifacts, but the runner then failed while trying to make a full A1-A4 chain decision from an A3-only run. This was an execution-orchestration bug, not a modeling result. Commit `29c09fb` made focused runs return a valid partial-stage summary; the authoritative correction above is the clean rerun after that fix.
+
+### Stage 2 final decision
+
+A2 is the selected Stage 2 model. Stop the CNN branch: neither added temporal convolution nor extra CNN depth was justified, and the one predeclared regularization correction did not help. Stage 3 will compare 30-, 50-, and 80-cycle context using A2's current-value, mean, and slope summaries. This preserves the required window-length investigation while respecting the interpretability stop rule.
 
 ## Plan-change log
 
@@ -242,3 +258,5 @@ A2 is the strongest justified architecture so far. Before closing the CNN branch
 | December 6, 2026 | Too many outputs can weaken first-principles interpretation even when the runs are technically valid | Added an interpretability stop rule: reduce planned experimentation when the resulting evidence cannot be explained clearly and honestly | The run budget is now a ceiling rather than a target; fewer controlled comparisons take priority over exhaustive coverage |
 | December 6, 2026 | The first Stage 2 notebook attempt raised `NameError: datetime is not defined` before training because it depended on a skipped Phase 0 import | Made Stage 2 notebook cells import `datetime`, `timezone`, and `json` within their own section | No experimental comparison changed; the correction only makes the Stage 2 section independently executable |
 | December 6, 2026 | A2 substantially outperformed both CNNs, while A3 and A4 showed falling training loss but worsening validation loss | Permit exactly one A3 correction with weight decay `0.0001`; if it fails, stop the CNN branch and use A2 summaries for window testing | The correction changes only regularization and preserves the original comparator, split, seed, samples, and decision rule; it prevents open-ended CNN tuning |
+| December 6, 2026 | The A3 weight-decay correction reproduced the same best epoch and essentially the same errors as unregularized A3 | Close the CNN branch and select A2 for window-length testing | Stage 3 still answers the temporal-context question, but with the representation that generalized best instead of training more failed CNN variants |
+| December 6, 2026 | An A3-only launch tried to execute the full A1-A4 decision and raised `KeyError` after saving model artifacts | Make focused runs return a valid partial summary unless all four chained comparators are present | No model calculation changed; the clean correction rerun records the fixed commit and complete provenance |
