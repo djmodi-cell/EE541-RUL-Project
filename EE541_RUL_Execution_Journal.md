@@ -364,6 +364,29 @@ The adaptive scores are higher than the strict cycle-80+ scores because the adap
 - **Decision:** change the rate only for at least 1% RMSE improvement, MAE deterioration no greater than 1%, and an increase in absolute near-failure bias no greater than 2 cycles. Otherwise retain 0.001.
 - **Scope rule:** batch size and weight decay remain one-run questions after the rate decision. A scheduler or SGD run requires a specific unresolved trace pattern; neither is automatic.
 
+### Learning-rate result
+
+- **Execution:** Google Colab, Tesla T4, clean commit `4b16d01`, evidence directory `stage4_lr_4b16d01f_20261206T104318Z` in Drive.
+- **Control:** all three rates used identical cycle-30+ samples, model, seed, batch size, weight decay, and stopping rules.
+
+| Learning rate | RMSE | MAE | NASA score | Best epoch | Epochs run | Runtime |
+|---:|---:|---:|---:|---:|---:|---:|
+| 0.0003 | **33.32** | 22.96 | **1,402,499** | 33 | 43 | 26.48 s |
+| 0.001 | 33.51 | **22.82** | 1,710,743 | 10 | 20 | 12.47 s |
+| 0.003 | 33.92 | 23.35 | 2,526,783 | 5 | 15 | **9.46 s** |
+
+The small rate moved cautiously and improved RMSE by only 0.55%, below the predeclared 1% threshold, while taking more than twice the runtime. The large rate reached its best epoch quickly but produced worse generalization and much worse asymmetric NASA cost. This is the expected step-size tradeoff: smaller updates can refine more slowly; larger updates can move quickly but skip over better parameter regions.
+
+**Decision:** retain learning rate 0.001. Do not add intermediate rates.
+
+### Pre-run declaration for batch size and weight decay
+
+- **Batch-size question:** does batch size 32 provide useful gradient noise and improve generalization over 64, or does it only increase update count and runtime?
+- **Sequential rule:** compare batch 32 with the selected batch 64 first. Use the winner as the control for the weight-decay test.
+- **Weight-decay question:** does a mild penalty of 0.0001 discourage unnecessarily large weights and improve held-out error?
+- **Decision:** accept each change only for at least 1% RMSE improvement, MAE deterioration no greater than 1%, and an increase in absolute near-failure bias no greater than 2 cycles.
+- **Stop rule:** close Stage 4 after these two fits. Existing traces show stable training and ordinary early stopping, so scheduler and SGD comparisons would add outputs without a specific unresolved failure.
+
 ## Plan-change log
 
 | Date | Evidence | Change | Effect on comparisons |
@@ -386,3 +409,5 @@ The adaptive scores are higher than the strict cycle-80+ scores because the adap
 | December 6, 2026 | W80 improved RMSE by 13.13% and MAE by 12.96% over W50 on cycle-80+ endpoints, but 23 test engines have shorter histories | Compare one adaptive W50 control with one adaptive W80 candidate on identical cycle-30+ endpoints | The audit tests a deployable coverage rule without padding or a multi-model fallback; the window branch closes after this decision |
 | December 6, 2026 | Adaptive W80 worsened RMSE by 3.77% and MAE by 5.29% on the full deployable endpoint population | Select adaptive W50 and close the window branch | The project uses one model with up to 50 cycles of available history; no padding, switching, or extra window search is added |
 | December 6, 2026 | Architecture and history policy are frozen, and the interpretability budget should remain bounded | Start Stage 4 with only two learning-rate candidates against the reused baseline; keep scheduler and optimizer conditional | The first hyperparameter comparison isolates optimizer step size without running a Cartesian grid |
+| December 6, 2026 | Learning rate 0.0003 gained only 0.55% RMSE at more than twice the runtime, while 0.003 converged faster but generalized worse | Retain 0.001 and do not test intermediate rates | The experiment answers step-size behavior without tuning to tiny validation differences |
+| December 6, 2026 | Learning-rate traces were stable and ended through normal early stopping | Run one batch-size control and one sequential weight-decay control; skip scheduler and SGD | Stage 4 retains coverage of gradient noise and regularization while cutting experiments that lack a data-driven trigger |

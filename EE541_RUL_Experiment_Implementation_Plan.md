@@ -201,6 +201,10 @@ Apply the chosen value from one row before moving to the next row. Do not run th
 
 Begin with the learning-rate screen only. Compare Adam rates 0.0003 and 0.003 with the reused 0.001 baseline on identical endpoints. This directly tests step size: too small may learn slowly within 60 epochs, while too large may overshoot useful minima or fluctuate. After this result, evaluate whether batch size and weight decay still answer distinct questions. Scheduler and SGD are not automatic runs.
 
+**Executed learning-rate result:** retain 0.001. The 0.0003 candidate improved RMSE by only 0.55%, below the 1% threshold, increased MAE by 0.61%, and required 43 epochs rather than 20. The 0.003 candidate finished in 15 epochs but worsened RMSE by 1.22%, MAE by 2.31%, near-failure error, and NASA score. Smaller steps were slower without meaningful generalization gain; larger steps converged quickly to a worse solution.
+
+Complete Stage 4 with two sequential one-factor controls. First compare batch size 32 with the selected batch size 64. Then compare weight decay 0.0001 with zero using whichever batch size the first control selects. Apply the same 1% RMSE and safety guardrails. Stop after these two fits: the traces show normal early stopping rather than instability or an unresolved late plateau, so neither SGD nor a scheduler is justified.
+
 ## Stage 5: Confirm the selected model
 
 - Freeze architecture, window, features, target, preprocessing, optimizer, and training choices.

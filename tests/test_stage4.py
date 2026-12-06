@@ -10,7 +10,7 @@ SOURCE_ROOT = PROJECT_ROOT / "src"
 if str(SOURCE_ROOT) not in sys.path:
     sys.path.insert(0, str(SOURCE_ROOT))
 
-from ee541_rul.stage4 import decide_learning_rate
+from ee541_rul.stage4 import decide_learning_rate, decide_single_candidate
 
 
 class StageFourTests(unittest.TestCase):
@@ -40,6 +40,16 @@ class StageFourTests(unittest.TestCase):
         decision = decide_learning_rate(baseline, candidates, self.config)
         self.assertEqual(decision["selected_run"], "BASE_LR_0.001")
         self.assertEqual(decision["selected_learning_rate"], 0.001)
+
+    def test_single_candidate_requires_gain_and_guardrails(self) -> None:
+        baseline = _result(30.0, 20.0, -3.0, 0.001)
+        candidate = _result(29.0, 20.1, -4.0, 0.001)
+        decision = decide_single_candidate(baseline, candidate, self.config)
+        self.assertTrue(decision["select_candidate"])
+
+        unsafe = _result(28.0, 20.5, -3.0, 0.001)
+        unsafe_decision = decide_single_candidate(baseline, unsafe, self.config)
+        self.assertFalse(unsafe_decision["select_candidate"])
 
 
 def _result(rmse: float, mae: float, near_bias: float, learning_rate: float) -> dict:
