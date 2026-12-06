@@ -1,0 +1,42 @@
+# Course documents and local reference material
+*.docx
+*.pdf
+AGENTS.md
+
+# Dataset files remain local / in Google Drive
+CMAPSSData/
+*.txt
+*.csv
+*.zip
+
+# Experiment outputs and trained model artifacts
+online_runs/
+artifacts/
+checkpoints/
+outputs/
+*.pt
+*.pth
+*.ckpt
+*.onnx
+
+# Temporary QA and generated files
+tmp/
+tools/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Local Python environments and secrets
+.venv/
+venv/
+.env
+.env.*
+*.key
+*.pem
+
+# Editor and operating-system files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
