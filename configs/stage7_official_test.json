@@ -1,0 +1,12 @@
+{
+  "stage": "stage7_official_test_evaluation",
+  "training_seed": 541,
+  "maximum_window_length": 50,
+  "minimum_history": 30,
+  "learning_rate": 0.001,
+  "batch_size": 64,
+  "weight_decay": 0.0,
+  "hidden_width": 32,
+  "fixed_epochs": 9,
+  "prediction_clipping": "none"
+}

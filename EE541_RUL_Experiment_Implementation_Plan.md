@@ -269,11 +269,12 @@ Inspect whether predictions follow the downward degradation trend, fluctuate sha
 
 Run this stage once after all choices are frozen.
 
-- Fit preprocessing using the designated training data under the frozen protocol.
+- Refit preprocessing on all 100 labelled training engines under the frozen protocol.
+- Refit the unchanged model for exactly nine epochs. Nine is the median of the frozen seeds' validation-selected best epochs: 10, 9, and 8.
 - Generate one terminal RUL prediction for each of the 100 FD001 test engines.
 - Report RMSE, MAE, NASA score, signed bias, and per-engine error distribution.
 - Save the final configuration, Git commit, package versions, seed, checkpoint, predictions, and metrics.
-- Do not use the test result to return to model selection.
+- Do not use test labels for early stopping. Do not use the test result to return to model selection.
 
 ## Run budget
 

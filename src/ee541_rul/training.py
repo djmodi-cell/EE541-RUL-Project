@@ -222,6 +222,125 @@ def fit_regressor(
     return predictions.astype(np.float64), trace
 
 
+def fit_fixed_epochs_regressor(
+    model: nn.Module,
+    train_inputs: np.ndarray,
+    train_targets: np.ndarray,
+    inference_inputs: np.ndarray,
+    device: torch.device,
+    run_dir: Path,
+    config: dict[str, Any],
+) -> tuple[np.ndarray, dict[str, Any]]:
+    """Refit a frozen model for a fixed epoch count, then run inference.
+
+    This final-fit path intentionally has no validation or early stopping.  The
+    epoch count must be chosen before official test labels are evaluated.
+    """
+
+    run_dir.mkdir(parents=True, exist_ok=True)
+    seed = int(config["training_seed"])
+    fixed_epochs = int(config["fixed_epochs"])
+    if fixed_epochs <= 0:
+        raise ValueError("fixed_epochs must be positive.")
+
+    set_reproducible_seed(seed)
+    model.to(device)
+    target_mean = float(np.mean(train_targets))
+    target_deviation = float(np.std(train_targets))
+    if target_deviation == 0.0:
+        raise ValueError("Training targets have zero deviation.")
+    train_scaled = ((train_targets - target_mean) / target_deviation).astype(
+        np.float32
+    )
+
+    generator = torch.Generator().manual_seed(seed)
+    train_loader = DataLoader(
+        TensorDataset(
+            torch.from_numpy(train_inputs), torch.from_numpy(train_scaled)
+        ),
+        batch_size=int(config["batch_size"]),
+        shuffle=True,
+        generator=generator,
+        num_workers=0,
+        pin_memory=device.type == "cuda",
+    )
+    optimizer = torch.optim.Adam(
+        model.parameters(),
+        lr=float(config["learning_rate"]),
+        weight_decay=float(config["weight_decay"]),
+    )
+    loss_function = nn.MSELoss()
+    use_mixed_precision = device.type == "cuda"
+    scaler = _gradient_scaler(use_mixed_precision)
+    history: list[dict[str, float | int]] = []
+    training_started = perf_counter()
+
+    for epoch in range(1, fixed_epochs + 1):
+        epoch_started = perf_counter()
+        model.train()
+        train_loss_total = 0.0
+        train_count = 0
+        for inputs, targets in train_loader:
+            inputs = inputs.to(device, non_blocking=True)
+            targets = targets.to(device, non_blocking=True)
+            optimizer.zero_grad(set_to_none=True)
+            with torch.autocast(
+                device_type=device.type,
+                dtype=torch.float16,
+                enabled=use_mixed_precision,
+            ):
+                predictions = model(inputs)
+                loss = loss_function(predictions, targets)
+            scaler.scale(loss).backward()
+            scaler.step(optimizer)
+            scaler.update()
+            train_loss_total += float(loss.detach().cpu()) * len(targets)
+            train_count += len(targets)
+
+        train_loss = train_loss_total / train_count
+        history.append(
+            {
+                "epoch": epoch,
+                "train_mse_standardized": train_loss,
+                "learning_rate": float(optimizer.param_groups[0]["lr"]),
+                "epoch_seconds": perf_counter() - epoch_started,
+            }
+        )
+        _write_history(run_dir / "history.csv", history)
+        print(f"epoch={epoch:03d} train_mse={train_loss:.6f}")
+
+    checkpoint_path = run_dir / "final.pt"
+    torch.save(
+        {
+            "model_state": model.state_dict(),
+            "epoch": fixed_epochs,
+            "target_mean": target_mean,
+            "target_deviation": target_deviation,
+        },
+        checkpoint_path,
+    )
+    predictions_scaled = _predict(
+        model,
+        inference_inputs,
+        int(config["batch_size"]),
+        device,
+        use_mixed_precision,
+    )
+    predictions = predictions_scaled * target_deviation + target_mean
+    trace = {
+        "training_seed": seed,
+        "fixed_epochs": fixed_epochs,
+        "termination_reason": "predeclared_fixed_epoch_count_reached",
+        "runtime_seconds": perf_counter() - training_started,
+        "target_mean": target_mean,
+        "target_population_standard_deviation": target_deviation,
+        "mixed_precision_enabled": use_mixed_precision,
+        "history_file": "history.csv",
+        "final_checkpoint": "final.pt",
+    }
+    return predictions.astype(np.float64), trace
+
+
 def _evaluate_loss(
     model: nn.Module,
     loader: DataLoader,

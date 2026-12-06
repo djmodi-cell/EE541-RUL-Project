@@ -76,6 +76,14 @@ This section preserves the learning and decision nuances that can disappear in a
 - **Rejected:** claiming occlusion proves physical causality, removing low-ranked correlated sensors, or adding a monotonic model after validation analysis. Each would require a new hypothesis and retraining branch.
 - **Uncertainty:** occlusion effects can be shared among correlated sensors, and one seed's detailed trajectory failures may not reproduce identically even though overall metrics are stable.
 
+### Why the final refit uses all training engines for exactly nine epochs
+
+- **Observation:** the three frozen validation runs reached their best checkpoints at epochs 10, 9, and 8. The official test set has labels, but using those labels for early stopping would turn the test set into another validation set.
+- **Deep-learning idea:** validation data is used to choose a training duration; test data is used only once to estimate performance after every choice is fixed. After selection, refitting on all labelled training engines gives the final model more legitimate training evidence.
+- **Decision:** refit the unchanged adaptive-W50 shallow MLP on all 100 run-to-failure training engines for nine epochs, the median of the three validation-selected best epochs. Use seed 541, the frozen optimizer settings, raw outputs, and one terminal prediction per test engine.
+- **Rejected:** early stopping on test error, choosing the seed with the best validation score, retaining only the original 80 training engines, or changing the epoch count after seeing the test result.
+- **Uncertainty:** nine epochs is a principled transfer of the validation evidence, not proof of the mathematically optimal full-data training duration.
+
 ## Execution workflow
 
 - **Local workspace:** authoritative source edits, tests, documentation, and Git history.
@@ -95,7 +103,7 @@ This section preserves the learning and decision nuances that can disappear in a
 | 4 | Investigate a small sequence of training choices | Completed | Original recipe retained; scheduler and SGD not triggered |
 | 5 | Confirm the frozen model across three seeds | Completed | RMSE and MAE stable; configuration remains frozen |
 | 6 | Analyze RUL bands, sensors, failures, and trajectories | Completed | Required inference analyses and plots saved; no training added |
-| 7 | Evaluate the official test set once | Ready | Frozen seed-541 checkpoint and raw-output policy |
+| 7 | Evaluate the official test set once | Prepared | Refit all 100 training engines for predeclared median nine epochs, then evaluate once |
 
 ## Phase 0: Data and metric foundation
 
@@ -531,6 +539,16 @@ The frozen model depends most strongly on turbine coolant-flow, bypass-ratio, co
 
 **Decision:** Stage 6 is complete. The model and reporting policy remain frozen. Proceed once to the official test evaluation using seed 541, adaptive W50 summaries, and raw outputs.
 
+## Stage 7: Pre-run declaration for the official test evaluation
+
+- **Purpose:** estimate final generalization on the 100 official FD001 test engines after every modeling choice is frozen.
+- **Final fit:** rebuild preprocessing on all 100 labelled training engines and refit the same shallow adaptive-W50 model for exactly nine epochs.
+- **Why nine:** frozen seeds 541, 542, and 543 selected epochs 10, 9, and 8 on the untouched validation engines; nine is their median and is fixed before reading test performance.
+- **Fixed controls:** seed 541, 32 hidden units, Adam, learning rate 0.001, batch size 64, zero weight decay, minimum history 30, raw predictions, and no clipping.
+- **Evaluation unit:** one prediction at the last observed cycle of each test engine, using the supplied `RUL_FD001.txt` value as its true terminal RUL.
+- **Outputs:** RMSE, MAE, signed bias, NASA score, RUL-band metrics, per-engine predictions, training trace, checkpoint, code commit, and runtime provenance.
+- **Stopping rule:** run once. Whatever the result, do not return to model or hyperparameter selection.
+
 ## Plan-change log
 
 | Date | Evidence | Change | Effect on comparisons |
@@ -559,3 +577,4 @@ The frozen model depends most strongly on turbine coolant-flow, bypass-ratio, co
 | December 6, 2026 | Final-seed confirmation must vary training randomness without changing the engine partition | Add a separate `training_seed` while preserving split seed 541 | Seeds 541, 542, and 543 measure initialization/minibatch variation on identical data |
 | December 6, 2026 | Three frozen-configuration seeds produced RMSE 33.36 ± 0.11 and MAE 22.84 ± 0.05, while NASA score was more variable | Keep the model frozen and use the predeclared seed-541 checkpoint for detailed analysis | Stage 6 analyzes error structure and failures; it does not select the best validation seed |
 | December 6, 2026 | Frozen-model analysis showed near-failure RMSE 11.81 versus early-life RMSE 49.98, strong dependence on sensors 20/21/15/2/7, and frequent upward trajectory steps | Preserve early-life ambiguity, correlated-sensor caveats, negative outputs, and non-monotonicity as reportable limitations | Stage 6 closes without retraining, clipping, smoothing, or removing sensors; the frozen pipeline is ready for one test evaluation |
+| December 6, 2026 | Frozen seeds selected best epochs 10, 9, and 8, while the final fit can legitimately use all labelled training engines but not test-guided early stopping | Refit the unchanged model on all 100 training engines for the predeclared median of nine epochs | The official test set is evaluated once and cannot alter preprocessing, architecture, optimization, output handling, or training duration |
