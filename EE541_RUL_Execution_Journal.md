@@ -174,6 +174,13 @@ Proceed to Stage 2. B2 is the reference baseline for current-cycle sensor eviden
 - `tests/test_stage2_data.py` and `tests/test_stage2_models.py`: representation alignment and model-interface tests; PyTorch model tests run in Colab when the framework is available.
 - `online/EE541_RUL_Project.ipynb`: persistent Stage 2 Drive run with explicit resume support.
 
+### Stage 2 pre-training trace
+
+- Colab synchronized commit `5a870a8`, mounted Drive, and selected a Tesla T4 with CUDA mixed precision enabled.
+- The configured Drive dataset folder was initially absent. The exact local `train_FD001.txt`, `test_FD001.txt`, and `RUL_FD001.txt` files were uploaded to `MyDrive/EE541_Project/CMAPSSData/`, after which the notebook path check passed.
+- The first Stage 2 cell attempt stopped before tests, array construction, or training because `datetime` had been imported only inside the skipped Phase 0 section. No model result was created or claimed.
+- The notebook was corrected so the Stage 2 execution and result cells import their own section-specific dependencies. This is an infrastructure correction and does not change any experiment configuration or comparison.
+
 ## Plan-change log
 
 | Date | Evidence | Change | Effect on comparisons |
@@ -185,3 +192,4 @@ Proceed to Stage 2. B2 is the reference baseline for current-cycle sensor eviden
 | December 6, 2026 | The clean B2 run improved error but produced 197 negative RUL predictions | Require every model to preserve raw predictions and report prediction range and negative counts; permit at most one controlled nonnegative-output comparison if neural models repeat the issue | Primary metrics remain comparable because no prediction clipping is applied |
 | December 6, 2026 | A1 cannot be compared fairly with the all-cycle B2 result when A2-A4 require 50 cycles of history | Use the same 50-cycle-eligible endpoints for A1-A4 and add a `B2_50` ridge reference on those exact endpoints | Stage 2 architecture differences are no longer confounded by different samples |
 | December 6, 2026 | Too many outputs can weaken first-principles interpretation even when the runs are technically valid | Added an interpretability stop rule: reduce planned experimentation when the resulting evidence cannot be explained clearly and honestly | The run budget is now a ceiling rather than a target; fewer controlled comparisons take priority over exhaustive coverage |
+| December 6, 2026 | The first Stage 2 notebook attempt raised `NameError: datetime is not defined` before training because it depended on a skipped Phase 0 import | Made Stage 2 notebook cells import `datetime`, `timezone`, and `json` within their own section | No experimental comparison changed; the correction only makes the Stage 2 section independently executable |
