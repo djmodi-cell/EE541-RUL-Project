@@ -1,0 +1,8 @@
+{
+  "dataset": "FD001",
+  "split_seed": 541,
+  "validation_fraction": 0.2,
+  "window_lengths": [30, 50, 80],
+  "constant_feature_rule": "exactly one unique value across the 80 development-training engines",
+  "normalization": "training-engine mean and population standard deviation"
+}

@@ -1,0 +1,272 @@
+# EE 541 RUL Experiment Implementation Plan
+
+## Purpose
+
+This plan converts the submitted proposal into a manageable implementation sequence. It keeps the experiments needed to understand the data, compare meaningful model choices, and answer the course's expected analysis questions. It removes model training that would only create more combinations without adding a clear lesson.
+
+The governing rule is simple:
+
+> Every training run must answer one stated question. If a run does not change a decision or explain model behavior, we do not run it.
+
+The project's deeper goal is to build an understanding of deep learning from fundamentals. Each stage must therefore explain the new technique before using it, state what capability it adds, predict what we expect it to change, and compare that expectation with the observed evidence. A result is useful even when performance does not improve, provided we interpret the failure honestly and explain what it teaches us about the model, training process, or data.
+
+This is an implementation plan, not a claim that the experiments have already been completed.
+
+## Scope decision
+
+### Keep in the core project
+
+- One fixed FD001 train-validation split by engine.
+- Training-only preprocessing and normalization.
+- Simple baselines before neural networks.
+- A shallow current-cycle multilayer perceptron (MLP), the same class of model with simple temporal summaries, and compact one-block and two-block one-dimensional convolutional neural networks (1D CNNs).
+- A controlled comparison of three window lengths: 30, 50, and 80 cycles.
+- A small, sequential hyperparameter investigation on the selected CNN.
+- Three seeds for the final selected neural configuration only.
+- Error analysis by RUL range, sensor contribution, failure cases, and predicted RUL trajectories.
+- One final evaluation on the official test set after every choice is frozen.
+
+### Remove from the core project
+
+- The 2D CNN. Adjacent sensor columns do not represent a physical spatial neighborhood, so this model adds complexity without a strong first-principles reason.
+- Recurrent or Long Short-Term Memory models. They are not required to answer the current questions. They become optional only if the selected CNN clearly fails to use longer history.
+- Full hyperparameter grids and all permutations of learning rate, batch size, regularization, schedule, and optimizer.
+- Repeating every architecture with multiple seeds.
+- Retraining once per sensor. Sensor contribution will use inference-time occlusion first, which requires no new training.
+- Core experiments on capped RUL, artificial noise, smoothing, denoising, or data augmentation. The released data already contain simulated noise. These are optional extensions only after the required work is complete.
+- Additional windows such as 40 and 60 cycles. The 30, 50, and 80-cycle comparison already tests short, medium, and longer context.
+
+## Questions the experiments must answer
+
+1. **Do sensors add useful information beyond a constant prediction and engine age?**
+2. **Do nonlinear sensor interactions improve prediction?**
+3. **Does ordered recent history improve prediction?**
+4. **Does a second convolutional block add useful depth, or only complexity?**
+5. **How much temporal context is useful among 30, 50, and 80 cycles?**
+6. **How do a few important training choices affect convergence and generalization?**
+7. **Are predictions more accurate near failure or earlier in engine life?**
+8. **Which sensors contribute most to the selected model?**
+9. **Where does the model fail, and are its predicted trajectories smooth and physically sensible?**
+
+## Learning and interpretation standard
+
+Before each new technique is implemented, document:
+
+- The problem the technique is intended to solve.
+- Its mechanism in plain language, including the input and output tensor shapes.
+- The hypothesis: what behavior or metric should change, and why.
+- The controlled comparison that can support or reject that hypothesis.
+
+After each experiment, document:
+
+- What changed and what stayed fixed.
+- What happened to training, validation, and RUL-specific behavior.
+- Whether the hypothesis was supported, contradicted, or left uncertain.
+- What was learned and what decision follows.
+
+We will not describe an underperforming model as a wasted run. We will preserve it when it reveals overfitting, unstable optimization, insufficient temporal context, unnecessary depth, or a weak assumption about the data.
+
+## Fixed experimental protocol
+
+These choices remain fixed unless a data-integrity check proves that they are invalid.
+
+- **Dataset:** C-MAPSS FD001 only.
+- **Split:** 80 training engines and 20 validation engines, selected once with seed 541. Every cycle and window from one engine stays in the same partition.
+- **Official test set:** untouched until the model, preprocessing, window, hyperparameters, and reporting rules are frozen.
+- **Target:** linear RUL, where the target at cycle `t` is the engine's final failure cycle minus `t`.
+- **Features:** remove channels that are exactly constant in the training engines. Keep the remaining operating settings and sensors. Record the final feature list.
+- **Normalization:** calculate means and standard deviations from training engines only. Apply those values unchanged to validation and test engines.
+- **Neural loss:** mean squared error.
+- **Selection metric:** validation root mean squared error (RMSE).
+- **Supporting metrics:** mean absolute error (MAE), signed bias, NASA asymmetric score, parameter count, runtime, best epoch, and training-validation curves.
+- **Initial neural recipe:** Adam, learning rate 0.001, batch size 64, no weight decay, fixed learning rate, early stopping, and a maximum of 100 epochs.
+- **Checkpoint rule:** save the epoch with the lowest validation RMSE.
+- **Comparison rule:** use the same split, target, features, normalization, eligible prediction endpoints, seed, training budget, and evaluation code unless the experiment explicitly changes one of them.
+
+For window-length comparisons, evaluate all models on endpoints that have at least 80 observed cycles. This common-endpoint rule prevents the 30-cycle model from receiving easier or more numerous evaluation cases than the 80-cycle model.
+
+## Stage 0: Validate data and metrics before training
+
+This stage does not train a neural network.
+
+- Confirm column count, engine identifiers, cycle ordering, and absence of parsed missing values.
+- Reproduce the known FD001 engine counts and lifetime range.
+- Identify constant training channels and freeze the retained feature list.
+- Create the engine split before constructing windows.
+- Unit-test linear RUL labels on a small engine trajectory.
+- Unit-test RMSE, MAE, signed bias, and both branches of the NASA score using hand-calculated errors.
+- Verify tensor shapes for a small batch from each window length.
+- Verify that normalization statistics come only from training engines.
+
+**Gate:** no model training begins until all integrity and metric checks pass.
+
+## Stage 1: Establish meaningful baselines
+
+| Run | Model | Main question | Training cost |
+| --- | --- | --- | --- |
+| B0 | Training-target mean | How well does a constant prediction perform? | No optimization |
+| B1 | Cycle-only linear regression | How much can engine age explain by itself? | Very low |
+| B2 | Ridge regression on current retained features | Do current sensor values add evidence beyond age? | Very low |
+
+Use the same validation engines and report RMSE, MAE, signed bias, and NASA score. B0 and B1 are controls, not serious final models.
+
+**Decision:** sensors show useful evidence if B2 improves both RMSE and MAE over B1 without materially worsening near-failure bias. If it does not, stop and audit preprocessing, target construction, and sensor behavior before building neural models.
+
+## Stage 2: Explore architecture with controlled additions
+
+| Run | Model | Capability added | Question answered |
+| --- | --- | --- | --- |
+| A1 | Shallow current-cycle MLP | Nonlinear interactions | Do nonlinear current sensor relationships improve over ridge regression? |
+| A2 | Shallow MLP using current value, 50-cycle mean, and 50-cycle slope | Coarse recent history | Does recent history help before introducing learned temporal filters? |
+| A3 | One-block 1D CNN, 50-cycle window | Learned ordered local patterns | Do learned temporal filters improve over manual summaries? |
+| A4 | Two-block 1D CNN, 50-cycle window | Additional depth and receptive field | Is the second convolutional block justified? |
+
+Keep these networks compact. Use the same starting training recipe and seed. Do not tune each architecture independently before comparing them.
+
+**Decision rules:**
+
+- Prefer a neural model only when its RMSE improves by at least 2% over the simpler comparison and its MAE and near-failure behavior do not meaningfully deteriorate.
+- If A4 is within 1% RMSE of A3, choose A3 because it is simpler.
+- If a model is unstable, preserve the failed run and explain the training behavior before attempting one justified correction.
+
+## Stage 3: Test temporal window length
+
+Use the selected CNN depth from Stage 2 and the unchanged starting training recipe.
+
+| Run | Window | Interpretation |
+| --- | --- | --- |
+| W1 | 30 cycles | Short recent context |
+| W2 | 50 cycles | Medium context; reuse the matching Stage 2 run when possible |
+| W3 | 80 cycles | Longer context |
+
+Compare the three windows on the same validation engines and the same endpoints with at least 80 cycles of history. Record accuracy, runtime, and parameter count.
+
+**Decision:** select the window with the lowest validation RMSE. If two windows are within 1%, choose the shorter window because it uses less history and computation. Describe the selected value as the best of the three tested candidates, not as a universal optimum.
+
+## Stage 4: Run a focused hyperparameter investigation
+
+Use only the selected CNN architecture and selected window. Change one training choice at a time. Reuse the base run whenever it already matches the comparison.
+
+| Investigation | Configurations | Maximum new runs | What to learn |
+| --- | --- | ---: | --- |
+| Learning rate | 0.0003, 0.001, 0.003 | 2 | Slow learning, stable convergence, or oscillation |
+| Batch size | 32 versus 64 | 1 | Gradient noise, runtime, and generalization |
+| Weight decay | 0 versus 0.0001 | 1 | Whether mild regularization reduces the train-validation gap |
+| Schedule | Fixed rate versus ReduceLROnPlateau | 1 | Whether late learning-rate reduction produces a real validation gain |
+| Optimizer recipe | Selected Adam recipe versus one predeclared momentum-SGD recipe | 1 | How optimizer behavior changes convergence; this is a recipe comparison, not a universal optimizer claim |
+
+Apply the chosen value from one row before moving to the next row. Do not run the Cartesian product of all values.
+
+**Decision:** accept a more complex training choice when it improves RMSE by at least 1%, clearly improves stability, or reduces computation without meaningful metric loss. Otherwise keep the simpler recipe.
+
+## Stage 5: Confirm the selected model
+
+- Freeze architecture, window, features, target, preprocessing, optimizer, and training choices.
+- Train the final configuration with seeds 541, 542, and 543.
+- Reuse an earlier run if it exactly matches the frozen configuration and seed.
+- Report each run, the mean, and the standard deviation. Do not tune again after viewing these repetitions.
+- Select one deterministic checkpoint rule for producing the final test predictions.
+
+This stage measures training variation. It does not reopen architecture or hyperparameter search.
+
+## Stage 6: Produce the required analysis without extra model training
+
+### Error by RUL range
+
+Report RMSE, MAE, signed bias, NASA score, and sample count for:
+
+- Near failure: RUL 0-30 cycles.
+- Middle life: RUL 31-125 cycles.
+- Early life: RUL above 125 cycles.
+
+Use validation predictions during development. Explain whether later cycles predict RUL better because degradation is more visible, or whether near-failure noise and limited examples make them harder.
+
+### Sensor contribution
+
+For the selected model, replace one standardized channel at a time with zero, which represents its training mean after standardization. Measure the increase in validation RMSE. Rank sensors by this change.
+
+This is an inference-time occlusion analysis. It requires evaluation passes but no retraining. State that correlated sensors can share information, so a small individual effect does not prove that a sensor is useless.
+
+### Failure cases
+
+- Rank validation engines by their endpoint absolute error and by their worst trajectory error.
+- Inspect the five largest-error engines.
+- Compare overestimation and underestimation, engine lifetime, RUL range, sensor behavior, and prediction stability.
+- Form a specific hypothesis for each major failure pattern.
+
+### Predicted RUL trajectories
+
+Plot predicted and true RUL across cycles for three validation engines:
+
+- One near the median error.
+- One strong case.
+- One failure case.
+
+Inspect whether predictions follow the downward degradation trend, fluctuate sharply between nearby cycles, or systematically overestimate remaining life. The engines are selected by a recorded ranking rule, not by visual preference.
+
+### Training behavior and lessons
+
+- Plot training and validation loss for the main architecture and hyperparameter comparisons.
+- Preserve failed, divergent, and underperforming runs.
+- Explain what each comparison taught about model capacity, temporal context, optimization, or the data.
+- Report model size and runtime so that a small metric gain is not presented as automatically worthwhile.
+
+## Stage 7: Final official test evaluation
+
+Run this stage once after all choices are frozen.
+
+- Fit preprocessing using the designated training data under the frozen protocol.
+- Generate one terminal RUL prediction for each of the 100 FD001 test engines.
+- Report RMSE, MAE, NASA score, signed bias, and per-engine error distribution.
+- Save the final configuration, Git commit, package versions, seed, checkpoint, predictions, and metrics.
+- Do not use the test result to return to model selection.
+
+## Run budget
+
+The core plan has a maximum of:
+
+- 3 baseline configurations, of which the mean baseline requires no fitting.
+- 4 neural architecture runs.
+- 2 additional window runs because the 50-cycle run is reused.
+- 6 additional sequential hyperparameter runs.
+- 2 additional seed runs because one matching seed-541 run is reused.
+- 1 final official test evaluation with the frozen model.
+
+This is at most 16 fitted configurations before the final test evaluation, not dozens of permutations. Sensor occlusion, RUL-band metrics, failure analysis, and trajectory plots reuse saved predictions or checkpoints and do not train new models.
+
+## Optional extensions
+
+Optional work begins only after every core analysis is complete and the report is supportable.
+
+1. One controlled Gaussian-noise augmentation run to test robustness.
+2. One recurrent model only if the 80-cycle CNN result suggests that longer ordered memory remains useful but the CNN cannot capture it.
+3. One capped-RUL sensitivity run if target definition becomes a major limitation in the error analysis.
+
+Optional results must be labeled as extensions. They must not delay the core submission.
+
+## Required artifact for every run
+
+Each run directory must contain:
+
+- Run identifier and the question tested.
+- Git commit and configuration.
+- Data split identifier and retained feature list.
+- Seed, device, package versions, start time, and runtime.
+- Epoch-level training and validation losses.
+- Best epoch and checkpoint.
+- RMSE, MAE, signed bias, NASA score, parameter count, and termination reason.
+- A short conclusion stating what changed, what happened, and what was learned.
+
+## Completion criteria
+
+The experimentation is complete when:
+
+- All data and metric checks pass.
+- Baselines, MLP, CNN depth, window, and focused training comparisons are complete.
+- The selected model has three seed results.
+- Error by RUL range, sensor contribution, failure cases, and trajectory behavior are analyzed.
+- Fair-comparison controls and failed runs are documented.
+- The official test set has been evaluated once with the frozen pipeline.
+- The report explains the lessons from the comparisons instead of presenting only the best score.
+- Every added deep-learning technique is explained from first principles and tied to observed behavior.
+- Negative and uncertain results are reported honestly rather than hidden.
