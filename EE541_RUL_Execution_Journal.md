@@ -38,8 +38,8 @@ An underperforming or unstable run is still useful if it teaches us why a method
 | --- | --- | --- | --- |
 | 0 | Validate FD001, targets, split, normalization, windows, and metrics | Completed locally; remote replication queued | Passed from clean commit `14e3ea8`; Colab was still allocating a free T4 |
 | 1 | Establish constant, cycle-only, and sensor baselines | Completed locally; Colab replication ready | Clean run from commit `e1af7b2`; B2 passed the predeclared gate |
-| 2 | Compare controlled neural architecture additions | Implementation completed; training not started | Local data-shape tests pass; sync the clean Stage 2 commit to Colab |
-| 3 | Compare 30, 50, and 80-cycle windows | Not started | Select CNN depth first |
+| 2 | Compare controlled neural architecture additions | Original comparison complete; one bounded A2 depth audit approved | CNN branch closed; compare shallow A2 with one deeper A2 candidate |
+| 3 | Compare 30, 50, and 80-cycle windows | Not started | Begin after the A2 depth audit selects the network depth |
 | 4 | Investigate a small sequence of training choices | Not started | Select architecture and window first |
 | 5 | Confirm the frozen model across three seeds | Not started | Freeze all modeling choices |
 | 6 | Analyze RUL bands, sensors, failures, and trajectories | Not started | Reuse saved validation predictions and checkpoints |
@@ -245,6 +245,16 @@ The first two focused launches trained A3 and wrote per-run artifacts, but the r
 
 A2 is the selected Stage 2 model. Stop the CNN branch: neither added temporal convolution nor extra CNN depth was justified, and the one predeclared regularization correction did not help. Stage 3 will compare 30-, 50-, and 80-cycle context using A2's current-value, mean, and slope summaries. This preserves the required window-length investigation while respecting the interpretability stop rule.
 
+### A2 depth-audit pre-run declaration
+
+- **Reason for reopening one question:** A3 versus A4 tested depth only for convolutional models. It did not isolate whether deeper fully connected processing helps the winning A2 representation.
+- **A2D hypothesis:** three hidden layers may learn higher-order interactions among a sensor's current state, its recent average, and its recent slope better than A2's one hidden layer.
+- **Overfitting risk:** the deeper network has more parameters, while the genuinely independent training units remain 80 engines rather than 12,537 independent trajectories.
+- **Controlled comparison:** rerun A2 and train A2D from the same clean commit. Both receive the same 52 inputs and use the same engines, endpoints, normalization, seed, target, optimizer, learning rate, batch size, early stopping, metrics, and unmodified predictions.
+- **Single change:** A2 has one hidden layer of width 32. A2D has three hidden layers, each width 32. No other architecture or hyperparameter is introduced.
+- **Decision rule:** A2D must improve RMSE by at least 2%, increase MAE by no more than 1%, and increase absolute near-failure bias by no more than 2 cycles. Otherwise retain A2 and close Stage 2.
+- **Scope control:** this is one missing comparison, not a new search branch. Do not try alternative deep widths, layer counts, residual connections, dropout values, or activation functions based on the result.
+
 ## Plan-change log
 
 | Date | Evidence | Change | Effect on comparisons |
@@ -260,3 +270,4 @@ A2 is the selected Stage 2 model. Stop the CNN branch: neither added temporal co
 | December 6, 2026 | A2 substantially outperformed both CNNs, while A3 and A4 showed falling training loss but worsening validation loss | Permit exactly one A3 correction with weight decay `0.0001`; if it fails, stop the CNN branch and use A2 summaries for window testing | The correction changes only regularization and preserves the original comparator, split, seed, samples, and decision rule; it prevents open-ended CNN tuning |
 | December 6, 2026 | The A3 weight-decay correction reproduced the same best epoch and essentially the same errors as unregularized A3 | Close the CNN branch and select A2 for window-length testing | Stage 3 still answers the temporal-context question, but with the representation that generalized best instead of training more failed CNN variants |
 | December 6, 2026 | An A3-only launch tried to execute the full A1-A4 decision and raised `KeyError` after saving model artifacts | Make focused runs return a valid partial summary unless all four chained comparators are present | No model calculation changed; the clean correction rerun records the fixed commit and complete provenance |
+| December 6, 2026 | Post-stage review showed that CNN depth was tested, but depth was never isolated for the winning A2 summary representation | Add one predeclared A2-versus-A2D comparison with identical inputs and training controls | Stage 2 is reopened for one bounded question; the CNN branch stays closed and Stage 3 waits for this decision |

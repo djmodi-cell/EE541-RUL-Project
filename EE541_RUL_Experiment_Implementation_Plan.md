@@ -139,11 +139,21 @@ For every model, preserve raw predictions and report their minimum, maximum, and
 
 **Bounded correction rule after the first Stage 2 run:** If a CNN's training loss keeps improving while validation loss worsens, allow one A3 correction with weight decay `0.0001` while holding every other choice fixed. If corrected A3 still fails the A3-versus-A2 decision rule, stop the CNN branch. Do not tune more CNN variants merely to obtain a better number.
 
-**Executed decision:** A2 was selected. Both CNNs underperformed, and the single A3 weight-decay correction did not improve generalization. The CNN branch is closed; Stage 3 uses A2 summaries.
+**Original executed decision:** A2 was selected. Both CNNs underperformed, and the single A3 weight-decay correction did not improve generalization. The CNN branch remains closed.
+
+### Bounded A2 depth audit added after review
+
+The original comparisons tested depth only inside the CNN branch. They did not answer whether the winning A2 representation benefits from additional fully connected layers. A deeper CNN failing does not prove that a deeper MLP using A2's current values, means, and slopes will fail.
+
+Add exactly one controlled candidate, `A2D`: three hidden layers, each width 32, using the identical 52 A2 inputs. Compare it with a clean A2 rerun from the same commit. Keep the engine split, eligible endpoints, preprocessing, target, seed, optimizer, learning rate, batch size, early stopping, and raw-prediction policy fixed. The added capability is depth alone; no CNN branch is reopened.
+
+**Hypothesis:** extra fully connected layers may learn higher-order interactions among current sensor state, recent level, and recent trend. The competing risk is overfitting because FD001 has only 100 independent engine trajectories.
+
+**Decision:** select A2D only if it improves validation RMSE by at least 2%, increases MAE by no more than 1%, and increases absolute near-failure bias by no more than 2 cycles. Otherwise retain shallow A2. After this single comparison, close Stage 2 and proceed to the window study.
 
 ## Stage 3: Test temporal window length
 
-Use the selected temporal representation from Stage 2 and the unchanged starting training recipe. If the CNN branch is stopped, use A2's current-value, mean, and slope summaries. This still tests whether 30, 50, or 80 cycles provide the most useful recent context without forcing a failed architecture to continue.
+Use the selected A2-family depth from the bounded audit and the unchanged starting training recipe. Use current-value, mean, and slope summaries. This tests whether 30, 50, or 80 cycles provide the most useful recent context without forcing a failed CNN architecture to continue.
 
 | Run | Window | Interpretation |
 | --- | --- | --- |

@@ -19,10 +19,13 @@ except ImportError:
 @unittest.skipIf(torch is None, "PyTorch training is validated in Colab.")
 class StageTwoModelShapeTests(unittest.TestCase):
     def test_mlp_returns_one_prediction_per_sample(self) -> None:
-        from ee541_rul.models import ShallowMLP
+        from ee541_rul.models import DeepMLP, ShallowMLP
 
-        model = ShallowMLP(input_width=8, hidden_width=4)
-        self.assertEqual(tuple(model(torch.zeros(3, 8)).shape), (3,))
+        inputs = torch.zeros(3, 8)
+        shallow = ShallowMLP(input_width=8, hidden_width=4)
+        deep = DeepMLP(input_width=8, hidden_width=4, hidden_layer_count=3)
+        self.assertEqual(tuple(shallow(inputs).shape), (3,))
+        self.assertEqual(tuple(deep(inputs).shape), (3,))
 
     def test_one_and_two_block_cnns_return_one_prediction_per_sample(self) -> None:
         from ee541_rul.models import TemporalCNN

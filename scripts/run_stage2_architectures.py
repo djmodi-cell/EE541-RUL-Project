@@ -32,7 +32,7 @@ from ee541_rul.data import (  # noqa: E402
     validate_trajectories,
 )
 from ee541_rul.metrics import metric_bundle, metrics_by_rul_band  # noqa: E402
-from ee541_rul.models import ShallowMLP, TemporalCNN, parameter_count  # noqa: E402
+from ee541_rul.models import DeepMLP, ShallowMLP, TemporalCNN, parameter_count  # noqa: E402
 from ee541_rul.runtime import choose_torch_compute, execution_provenance  # noqa: E402
 from ee541_rul.stage2_data import (  # noqa: E402
     build_stage2_arrays,
@@ -55,8 +55,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--runs",
         nargs="+",
-        choices=("A1", "A2", "A3", "A4"),
-        help="Optional subset. The default runs all four in order.",
+        choices=("A1", "A2", "A2D", "A3", "A4"),
+        help="Optional subset. The default uses the run list declared in the config.",
     )
     parser.add_argument(
         "--resume",
@@ -146,10 +146,15 @@ def main() -> int:
 
     all_results = load_available_results(args.output_dir, run_results)
     decision = stage_decision(reference, all_results, config)
+    completion_runs = (
+        ("A2", "A2D")
+        if config.get("comparison_mode") == "a2_depth"
+        else ("A1", "A2", "A3", "A4")
+    )
     summary = {
         "stage": config.get("stage", "stage2_architecture_exploration"),
         "status": "complete"
-        if all(run in all_results for run in ("A1", "A2", "A3", "A4"))
+        if all(run in all_results for run in completion_runs)
         else "partial",
         "started_utc": started.isoformat(),
         "runtime_seconds": perf_counter() - stage_started,
@@ -187,7 +192,7 @@ def main() -> int:
 
     print("STAGE 2 ARCHITECTURE RUN FINISHED")
     print_result("B2_50", reference)
-    for run_id in ("A1", "A2", "A3", "A4"):
+    for run_id in ("A1", "A2", "A2D", "A3", "A4"):
         if run_id in all_results:
             print_result(run_id, all_results[run_id])
     print(f"Decision: {decision['outcome']}")
@@ -246,6 +251,11 @@ def run_architecture(
             "name": "Shallow MLP with current value, 50-cycle mean, and slope",
             "question": "Does coarse recent history improve over current-cycle nonlinear features?",
         },
+        "A2D": {
+            "input": "summary",
+            "name": "Deep MLP with current value, 50-cycle mean, and slope",
+            "question": "Does added fully connected depth improve the winning A2 representation?",
+        },
         "A3": {
             "input": "window",
             "name": "One-block 1D CNN with a 50-cycle window",
@@ -264,6 +274,23 @@ def run_architecture(
             input_width=int(train[spec["input"]].shape[1]),
             hidden_width=int(config["hidden_width"]),
         )
+        architecture_details = {
+            "model_family": "fully_connected",
+            "hidden_layer_count": 1,
+            "hidden_widths": [int(config["hidden_width"])],
+        }
+    elif run_id == "A2D":
+        deep_layer_count = int(config["deep_hidden_layer_count"])
+        model = DeepMLP(
+            input_width=int(train[spec["input"]].shape[1]),
+            hidden_width=int(config["hidden_width"]),
+            hidden_layer_count=deep_layer_count,
+        )
+        architecture_details = {
+            "model_family": "fully_connected",
+            "hidden_layer_count": deep_layer_count,
+            "hidden_widths": [int(config["hidden_width"])] * deep_layer_count,
+        }
     else:
         block_count = 1 if run_id == "A3" else 2
         model = TemporalCNN(
@@ -271,6 +298,12 @@ def run_architecture(
             block_channels=config["cnn_channels"][:block_count],
             kernel_sizes=config["cnn_kernel_sizes"][:block_count],
         )
+        architecture_details = {
+            "model_family": "temporal_convolution",
+            "convolutional_block_count": block_count,
+            "block_channels": config["cnn_channels"][:block_count],
+            "kernel_sizes": config["cnn_kernel_sizes"][:block_count],
+        }
 
     predictions, training_trace = fit_regressor(
         model,
@@ -294,6 +327,7 @@ def run_architecture(
         model_details={
             "trainable_parameter_count": parameter_count(model),
             "input_shape_without_batch": list(train[spec["input"]].shape[1:]),
+            **architecture_details,
         },
         training_trace=training_trace,
     )
@@ -364,6 +398,23 @@ def stage_decision(
     config: dict[str, Any],
 ) -> dict[str, Any]:
     comparisons: dict[str, Any] = {}
+    if config.get("comparison_mode") == "a2_depth":
+        if not all(run_id in results for run_id in ("A2", "A2D")):
+            return {
+                "outcome": "partial_a2_depth_run",
+                "selected_architecture": None,
+                "comparisons": comparisons,
+            }
+        comparisons["A2D"] = comparison(results["A2D"], results["A2"], config)
+        deep_is_justified = comparisons["A2D"]["candidate_justified"]
+        return {
+            "outcome": (
+                "select_deep_a2" if deep_is_justified else "retain_shallow_a2"
+            ),
+            "selected_architecture": "A2D" if deep_is_justified else "A2",
+            "comparisons": comparisons,
+        }
+
     chain = (("A1", reference),)
     if "A1" in results:
         chain += (("A2", results["A1"]),)
@@ -463,7 +514,7 @@ def load_available_results(
     output_root: Path, current: dict[str, dict[str, Any]]
 ) -> dict[str, dict[str, Any]]:
     results = dict(current)
-    for run_id in ("A1", "A2", "A3", "A4"):
+    for run_id in ("A1", "A2", "A2D", "A3", "A4"):
         metrics_path = output_root / run_id / "metrics.json"
         if run_id not in results and metrics_path.exists():
             results[run_id] = json.loads(metrics_path.read_text(encoding="utf-8"))

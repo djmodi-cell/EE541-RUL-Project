@@ -23,6 +23,29 @@ class ShallowMLP(nn.Module):
         return self.network(inputs).squeeze(-1)
 
 
+class DeepMLP(nn.Module):
+    """Several equal-width hidden layers for a controlled depth comparison."""
+
+    def __init__(
+        self,
+        input_width: int,
+        hidden_width: int,
+        hidden_layer_count: int,
+    ) -> None:
+        super().__init__()
+        if hidden_layer_count < 2:
+            raise ValueError("DeepMLP requires at least two hidden layers.")
+
+        layers: list[nn.Module] = [nn.Linear(input_width, hidden_width), nn.ReLU()]
+        for _ in range(hidden_layer_count - 1):
+            layers.extend([nn.Linear(hidden_width, hidden_width), nn.ReLU()])
+        layers.append(nn.Linear(hidden_width, 1))
+        self.network = nn.Sequential(*layers)
+
+    def forward(self, inputs: torch.Tensor) -> torch.Tensor:
+        return self.network(inputs).squeeze(-1)
+
+
 class TemporalCNN(nn.Module):
     """One-dimensional convolutions over ordered engine cycles.
 
