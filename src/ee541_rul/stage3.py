@@ -1,0 +1,104 @@
+"""Pure helpers for the bounded Stage 3 window-length comparison."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import numpy as np
+
+
+def filter_aligned_arrays(
+    arrays: dict[str, np.ndarray], minimum_cycle: int
+) -> dict[str, np.ndarray]:
+    """Keep the same endpoint rows in every aligned Stage 2 array."""
+
+    if minimum_cycle <= 0:
+        raise ValueError("minimum_cycle must be positive.")
+    if "cycle" not in arrays:
+        raise KeyError("Aligned arrays require a cycle field.")
+
+    sample_count = len(arrays["cycle"])
+    if any(len(values) != sample_count for values in arrays.values()):
+        raise ValueError("All Stage 2 arrays must contain the same samples.")
+
+    mask = arrays["cycle"] >= minimum_cycle
+    if not np.any(mask):
+        raise ValueError("No samples satisfy the minimum endpoint cycle.")
+    return {name: values[mask] for name, values in arrays.items()}
+
+
+def decide_window_comparison(
+    window_30: dict[str, Any],
+    window_50: dict[str, Any],
+    config: dict[str, Any],
+) -> dict[str, Any]:
+    """Choose the shorter window when comparable and gate the optional W80 run."""
+
+    metrics_30 = window_30["validation_metrics"]
+    metrics_50 = window_50["validation_metrics"]
+    overall_30 = metrics_30["overall"]
+    overall_50 = metrics_50["overall"]
+
+    w50_rmse_improvement = 100.0 * (
+        overall_30["rmse"] - overall_50["rmse"]
+    ) / overall_30["rmse"]
+    w50_mae_change = 100.0 * (
+        overall_50["mae"] - overall_30["mae"]
+    ) / overall_30["mae"]
+    near_bias_30 = abs(
+        metrics_30["rul_bands"]["near_failure_0_30"]["signed_bias"]
+    )
+    near_bias_50 = abs(
+        metrics_50["rul_bands"]["near_failure_0_30"]["signed_bias"]
+    )
+
+    w50_guardrails = (
+        w50_mae_change <= float(config["maximum_mae_deterioration_percent"])
+        and near_bias_50
+        <= near_bias_30
+        + float(config["near_failure_absolute_bias_tolerance_cycles"])
+    )
+    w80_triggered = (
+        w50_rmse_improvement
+        >= float(config["minimum_w50_improvement_to_trigger_w80_percent"])
+        and w50_guardrails
+    )
+
+    w30_rmse_deterioration = 100.0 * (
+        overall_30["rmse"] - overall_50["rmse"]
+    ) / overall_50["rmse"]
+    w30_mae_change = 100.0 * (
+        overall_30["mae"] - overall_50["mae"]
+    ) / overall_50["mae"]
+    w30_guardrails = (
+        w30_mae_change <= float(config["maximum_mae_deterioration_percent"])
+        and near_bias_30
+        <= near_bias_50
+        + float(config["near_failure_absolute_bias_tolerance_cycles"])
+    )
+    choose_w30 = (
+        w30_rmse_deterioration <= float(config["shorter_window_margin_percent"])
+        and w30_guardrails
+    )
+
+    if choose_w30:
+        outcome = "select_w30_and_stop_window_search"
+        selected_window = 30
+    elif w80_triggered:
+        outcome = "retain_w50_provisionally_and_run_conditional_w80"
+        selected_window = 50
+    else:
+        outcome = "select_w50_and_stop_window_search"
+        selected_window = 50
+
+    return {
+        "outcome": outcome,
+        "selected_window": selected_window,
+        "run_w80": w80_triggered,
+        "w50_relative_rmse_improvement_percent": w50_rmse_improvement,
+        "w50_relative_mae_change_percent": w50_mae_change,
+        "w50_quality_guardrails_passed": w50_guardrails,
+        "w30_relative_rmse_deterioration_percent": w30_rmse_deterioration,
+        "w30_relative_mae_change_percent": w30_mae_change,
+        "w30_quality_guardrails_passed": w30_guardrails,
+    }

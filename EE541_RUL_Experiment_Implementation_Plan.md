@@ -22,7 +22,7 @@ This is an implementation plan, not a claim that the experiments have already be
 - Training-only preprocessing and normalization.
 - Simple baselines before neural networks.
 - A shallow current-cycle multilayer perceptron (MLP), the same class of model with simple temporal summaries, and compact one-block and two-block one-dimensional convolutional neural networks (1D CNNs).
-- A controlled comparison of three window lengths: 30, 50, and 80 cycles.
+- A controlled 30-versus-50-cycle comparison; 80 cycles is conditional on a clear 50-cycle gain.
 - A small, sequential hyperparameter investigation on the selected CNN.
 - Three seeds for the final selected neural configuration only.
 - Error analysis by RUL range, sensor contribution, failure cases, and predicted RUL trajectories.
@@ -36,7 +36,7 @@ This is an implementation plan, not a claim that the experiments have already be
 - Repeating every architecture with multiple seeds.
 - Retraining once per sensor. Sensor contribution will use inference-time occlusion first, which requires no new training.
 - Core experiments on capped RUL, artificial noise, smoothing, denoising, or data augmentation. The released data already contain simulated noise. These are optional extensions only after the required work is complete.
-- Additional windows such as 40 and 60 cycles. The 30, 50, and 80-cycle comparison already tests short, medium, and longer context.
+- Additional windows such as 40 and 60 cycles. An 80-cycle run is also excluded from the core plan unless the predeclared 30-versus-50 result triggers it.
 
 ## Questions the experiments must answer
 
@@ -44,7 +44,7 @@ This is an implementation plan, not a claim that the experiments have already be
 2. **Do nonlinear sensor interactions improve prediction?**
 3. **Does ordered recent history improve prediction?**
 4. **Does a second convolutional block add useful depth, or only complexity?**
-5. **How much temporal context is useful among 30, 50, and 80 cycles?**
+5. **Does 50-cycle context improve meaningfully over 30 cycles, and is there evidence to justify testing 80?**
 6. **How do a few important training choices affect convergence and generalization?**
 7. **Are predictions more accurate near failure or earlier in engine life?**
 8. **Which sensors contribute most to the selected model?**
@@ -86,7 +86,7 @@ These choices remain fixed unless a data-integrity check proves that they are in
 - **Comparison rule:** use the same split, target, features, normalization, eligible prediction endpoints, seed, training budget, and evaluation code unless the experiment explicitly changes one of them.
 - **Compute rule:** use CPU for data checks and small classical baselines. Neural code selects CUDA first, then another supported accelerator, then CPU. Every run records the actual device and whether mixed precision was used. CPU fallback is explicit, never silent.
 
-For window-length comparisons, evaluate all models on endpoints that have at least 80 observed cycles. This common-endpoint rule prevents the 30-cycle model from receiving easier or more numerous evaluation cases than the 80-cycle model.
+For the core window comparison, train and evaluate both models on the same endpoints with at least 50 observed cycles. This prevents the 30-cycle model from receiving easier or more numerous cases than the existing 50-cycle reference. If the conditional 80-cycle gate passes, define a new common-endpoint and short-history coverage rule before that run.
 
 ## Stage 0: Validate data and metrics before training
 
@@ -155,17 +155,21 @@ Add exactly one controlled candidate, `A2D`: three hidden layers, each width 32,
 
 ## Stage 3: Test temporal window length
 
-Use the selected A2-family depth from the bounded audit and the unchanged starting training recipe. Use current-value, mean, and slope summaries. This tests whether 30, 50, or 80 cycles provide the most useful recent context without forcing a failed CNN architecture to continue.
+The course presents 30-50 cycles as a starting range, not a proven optimum, and requires comparison across window sizes without prescribing 80 cycles. The shortest observed FD001 test history is 31 cycles, so 80 cycles would also introduce a substantial coverage problem unless a separate short-history rule were added.
 
-| Run | Window | Interpretation |
-| --- | --- | --- |
-| W1 | 30 cycles | Short recent context |
-| W2 | 50 cycles | Medium context; reuse the matching Stage 2 run when possible |
-| W3 | 80 cycles | Longer context |
+Use shallow A2 and the unchanged training recipe. Both models use current value, window mean, and window slope. The core comparison changes only how many recent cycles produce the mean and slope.
 
-Compare the three windows on the same validation engines and the same endpoints with at least 80 cycles of history. Record accuracy, runtime, and parameter count.
+| Run | Window | Status | Interpretation |
+| --- | --- | --- | --- |
+| W30 | 30 cycles | One new run | Short context that covers every observed test history |
+| W50 | 50 cycles | Reuse the verified A2 reference | Course-suggested upper starting point; not assumed optimal |
+| W80 | 80 cycles | Conditional only | Longer context, tested only if W50 clearly beats W30 |
 
-**Decision:** select the window with the lowest validation RMSE. If two windows are within 1%, choose the shorter window because it uses less history and computation. Describe the selected value as the best of the three tested candidates, not as a universal optimum.
+Train W30 on the exact training endpoints used by W50 and evaluate it on the exact same validation engine-cycle endpoints. The runner must verify endpoint identity against the saved W50 predictions before training.
+
+**Core decision:** select W30 when its RMSE is within 1% of W50 and its MAE and near-failure bias remain within the existing guardrails. Otherwise retain W50.
+
+**W80 gate:** run W80 only if W50 improves RMSE over W30 by at least 2%, increases MAE by no more than 1%, and increases absolute near-failure bias by no more than 2 cycles. Passing this gate shows that added history helped from 30 to 50; it does not prove that 80 will help. Before any W80 run, define how histories shorter than 80 cycles will be handled. If the gate fails, stop the window search.
 
 ## Stage 4: Run a focused hyperparameter investigation
 
@@ -249,23 +253,22 @@ Run this stage once after all choices are frozen.
 
 The run budget is a maximum, not a target. We may cut it further when accumulated outputs become difficult to connect to one hypothesis, one controlled change, and one defensible conclusion.
 
-The core plan has a maximum of:
+Completed Stage 1 and Stage 2 runs remain preserved as evidence. From the start of Stage 3, the remaining core plan has a maximum of:
 
-- 3 baseline configurations, of which the mean baseline requires no fitting.
-- 4 neural architecture runs.
-- 2 additional window runs because the 50-cycle run is reused.
-- 6 additional sequential hyperparameter runs.
+- 1 core W30 run because the verified W50 A2 result is reused.
+- 1 conditional W80 run only if the predeclared gate passes.
+- Up to 6 sequential hyperparameter runs, which may be cut before Stage 4 when Stage 3 evidence is reviewed.
 - 2 additional seed runs because one matching seed-541 run is reused.
 - 1 final official test evaluation with the frozen model.
 
-This is at most 16 fitted configurations before the final test evaluation, not dozens of permutations. Sensor occlusion, RUL-band metrics, failure analysis, and trajectory plots reuse saved predictions or checkpoints and do not train new models.
+This leaves at most 9 additional fitted configurations before the final test evaluation, plus one conditional W80 run. It is a ceiling, not a target. Sensor occlusion, RUL-band metrics, failure analysis, and trajectory plots reuse saved predictions or checkpoints and do not train new models.
 
 ## Optional extensions
 
 Optional work begins only after every core analysis is complete and the report is supportable.
 
 1. One controlled Gaussian-noise augmentation run to test robustness.
-2. One recurrent model only if the 80-cycle CNN result suggests that longer ordered memory remains useful but the CNN cannot capture it.
+2. One recurrent model only if later evidence supports a specific unresolved ordered-memory question; it is not triggered by the core window comparison alone.
 3. One capped-RUL sensitivity run if target definition becomes a major limitation in the error analysis.
 
 Optional results must be labeled as extensions. They must not delay the core submission.

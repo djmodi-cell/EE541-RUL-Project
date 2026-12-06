@@ -39,7 +39,7 @@ An underperforming or unstable run is still useful if it teaches us why a method
 | 0 | Validate FD001, targets, split, normalization, windows, and metrics | Completed locally; remote replication queued | Passed from clean commit `14e3ea8`; Colab was still allocating a free T4 |
 | 1 | Establish constant, cycle-only, and sensor baselines | Completed locally; Colab replication ready | Clean run from commit `e1af7b2`; B2 passed the predeclared gate |
 | 2 | Compare controlled neural architecture additions | Completed | Shallow A2 retained after the bounded depth audit; CNN and depth branches closed |
-| 3 | Compare 30, 50, and 80-cycle windows | Not started | Use shallow A2 with current-value, mean, and slope summaries |
+| 3 | Compare 30 and 50-cycle windows; gate 80 conditionally | Implementation in progress | Train one W30 model against the verified W50 A2 reference |
 | 4 | Investigate a small sequence of training choices | Not started | Select architecture and window first |
 | 5 | Confirm the frozen model across three seeds | Not started | Freeze all modeling choices |
 | 6 | Analyze RUL bands, sensors, failures, and trajectories | Not started | Reuse saved validation predictions and checkpoints |
@@ -278,7 +278,20 @@ A2D used 2.22 times as many parameters. It selected epoch 6 and stopped after 16
 
 ### Stage 2 final decision after the depth audit
 
-Retain shallow A2. The hypothesis that added fully connected depth would improve the A2 representation was not supported under the controlled recipe. Do not test more depths or widths. Stage 2 is closed, and Stage 3 will use shallow A2 to compare 30-, 50-, and 80-cycle summaries.
+Retain shallow A2. The hypothesis that added fully connected depth would improve the A2 representation was not supported under the controlled recipe. Do not test more depths or widths. Stage 2 is closed. Stage 3 will compare 30 with the verified 50-cycle reference and will test 80 only if the predeclared conditional gate passes.
+
+## Stage 3: Bounded window-length comparison
+
+### Pre-run declaration
+
+- **Source correction:** the course suggests 30-50 cycles as a starting range. It does not state that 50 is optimal or require an 80-cycle experiment.
+- **Scope:** train one new W30 model and reuse the clean W50 A2 result from `stage2_a2_depth_9b720e1b_20261206T100700Z`.
+- **Hypothesis:** W50 may reduce noise in the mean and slope by using more history, but W30 may preserve more recent degradation changes and covers all observed FD001 test histories.
+- **Controlled representation:** both models use the current retained features, window mean, and window slope with one hidden layer of width 32.
+- **Fair endpoints:** W30 is trained and evaluated only at the identical engine-cycle endpoints used by W50: cycles 50 and later. The runner must verify the saved W50 prediction rows against W30 metadata before training.
+- **Core decision:** choose W30 if its RMSE is within 1% of W50 and its MAE and absolute near-failure bias remain within the existing guardrails. Otherwise retain W50.
+- **Conditional W80 gate:** test 80 only if W50 beats W30 by at least 2% RMSE without increasing MAE by more than 1% or absolute near-failure bias by more than 2 cycles. If this gate fails, stop the window search.
+- **Test-use boundary:** official test targets remain unused. The observed minimum test-history length is used only as a deployment-coverage constraint.
 
 ## Plan-change log
 
@@ -297,3 +310,4 @@ Retain shallow A2. The hypothesis that added fully connected depth would improve
 | December 6, 2026 | An A3-only launch tried to execute the full A1-A4 decision and raised `KeyError` after saving model artifacts | Make focused runs return a valid partial summary unless all four chained comparators are present | No model calculation changed; the clean correction rerun records the fixed commit and complete provenance |
 | December 6, 2026 | Post-stage review showed that CNN depth was tested, but depth was never isolated for the winning A2 summary representation | Add one predeclared A2-versus-A2D comparison with identical inputs and training controls | Stage 2 is reopened for one bounded question; the CNN branch stays closed and Stage 3 waits for this decision |
 | December 6, 2026 | A2D improved near-failure error and negative-output behavior but worsened overall RMSE, MAE, absolute near-failure bias, and early-life error | Retain shallow A2 and close the depth branch after the single predeclared comparison | Stage 3 proceeds with A2; the mixed result is preserved as evidence that added depth changes failure behavior without improving overall generalization |
+| December 6, 2026 | Source reinspection confirmed that 30-50 cycles is a suggested starting range, 50 is not a known optimum, and 80 is not required | Narrow Stage 3 to one new W30 run against the existing W50 reference; make W80 conditional on a clear W50 gain | The core comparison still satisfies the required window analysis while avoiding an unjustified long-window run and its short-history coverage problem |

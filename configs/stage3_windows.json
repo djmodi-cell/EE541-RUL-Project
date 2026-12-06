@@ -1,0 +1,20 @@
+{
+  "stage": "stage3_bounded_window_comparison",
+  "split_seed": 541,
+  "validation_fraction": 0.2,
+  "candidate_window_length": 30,
+  "reference_window_length": 50,
+  "minimum_endpoint_cycle": 50,
+  "batch_size": 64,
+  "maximum_epochs": 60,
+  "early_stopping_patience": 10,
+  "minimum_validation_loss_change": 0.0001,
+  "learning_rate": 0.001,
+  "weight_decay": 0.0,
+  "hidden_width": 32,
+  "prediction_clipping": "none",
+  "shorter_window_margin_percent": 1.0,
+  "minimum_w50_improvement_to_trigger_w80_percent": 2.0,
+  "maximum_mae_deterioration_percent": 1.0,
+  "near_failure_absolute_bias_tolerance_cycles": 2.0
+}
