@@ -40,8 +40,8 @@ An underperforming or unstable run is still useful if it teaches us why a method
 | 1 | Establish constant, cycle-only, and sensor baselines | Completed locally; Colab replication ready | Clean run from commit `e1af7b2`; B2 passed the predeclared gate |
 | 2 | Compare controlled neural architecture additions | Completed | Shallow A2 retained after the bounded depth audit; CNN and depth branches closed |
 | 3 | Compare temporal context and define a deployable history rule | Completed | Adaptive W50 selected; window branch closed |
-| 4 | Investigate a small sequence of training choices | Learning-rate screen in progress | Reuse 0.001 baseline; train only 0.0003 and 0.003 candidates |
-| 5 | Confirm the frozen model across three seeds | Not started | Freeze all modeling choices |
+| 4 | Investigate a small sequence of training choices | Completed | Original recipe retained; scheduler and SGD not triggered |
+| 5 | Confirm the frozen model across three seeds | In progress | Reuse seed 541 and train seeds 542 and 543 without tuning |
 | 6 | Analyze RUL bands, sensors, failures, and trajectories | Not started | Reuse saved validation predictions and checkpoints |
 | 7 | Evaluate the official test set once | Not started | Freeze the full pipeline and reporting rules |
 
@@ -387,6 +387,32 @@ The small rate moved cautiously and improved RMSE by only 0.55%, below the prede
 - **Decision:** accept each change only for at least 1% RMSE improvement, MAE deterioration no greater than 1%, and an increase in absolute near-failure bias no greater than 2 cycles.
 - **Stop rule:** close Stage 4 after these two fits. Existing traces show stable training and ordinary early stopping, so scheduler and SGD comparisons would add outputs without a specific unresolved failure.
 
+### Batch-size and weight-decay result
+
+- **Execution:** Google Colab, Tesla T4, clean commit `559affd`, evidence directory `stage4_controls_559affdc_20261206T104745Z` in Drive.
+- **Sequential control:** batch size was decided first. Because batch 32 failed its rule, weight decay was compared with the original batch-64 baseline.
+
+| Run | RMSE | MAE | NASA score | Near-failure RMSE | Runtime | Decision |
+|---|---:|---:|---:|---:|---:|---|
+| Batch 64, no decay | **33.51** | **22.82** | 1,710,743 | 11.81 | **12.47 s** | Retain |
+| Batch 32, no decay | 33.42 | 23.09 | **1,434,072** | **10.86** | 16.60 s | Reject: 0.27% RMSE gain and MAE guardrail failure |
+| Batch 64, decay 0.0001 | 34.30 | 23.37 | 1,875,250 | 11.14 | 12.46 s | Reject: RMSE and MAE worse |
+
+Batch 32 made twice as many optimizer updates per epoch and improved near-failure error and NASA cost, but it did not materially improve overall RMSE and worsened overall MAE. Mild weight decay did not improve generalization, suggesting that excessive weight magnitude was not the dominant limitation of this small 1,729-parameter model.
+
+**Decision:** freeze Adam with learning rate 0.001, batch size 64, and zero weight decay. Close Stage 4. Do not run scheduler or SGD because the completed traces show stable optimization and the interpretability stop rule has been reached.
+
+## Stage 5: Final configuration across seeds
+
+### Pre-run declaration
+
+- **Purpose:** measure how much random initialization and minibatch order affect the frozen model. This is uncertainty measurement, not model selection.
+- **Fixed data:** keep split seed 541 so the same 80 engines train the model and the same 20 engines validate it.
+- **Training seeds:** reuse the existing seed-541 baseline and train new seeds 542 and 543.
+- **Frozen choices:** shallow adaptive-W50 summaries, minimum history 30, linear RUL target, 17 retained channels, Adam, learning rate 0.001, batch size 64, zero weight decay, and the same early-stopping rule.
+- **Reporting:** report all three runs plus mean and population standard deviation. Do not choose the best seed and do not reopen tuning.
+- **Implementation correction:** separate `training_seed` from `split_seed`; varying initialization must not change which engines belong to training and validation.
+
 ## Plan-change log
 
 | Date | Evidence | Change | Effect on comparisons |
@@ -411,3 +437,5 @@ The small rate moved cautiously and improved RMSE by only 0.55%, below the prede
 | December 6, 2026 | Architecture and history policy are frozen, and the interpretability budget should remain bounded | Start Stage 4 with only two learning-rate candidates against the reused baseline; keep scheduler and optimizer conditional | The first hyperparameter comparison isolates optimizer step size without running a Cartesian grid |
 | December 6, 2026 | Learning rate 0.0003 gained only 0.55% RMSE at more than twice the runtime, while 0.003 converged faster but generalized worse | Retain 0.001 and do not test intermediate rates | The experiment answers step-size behavior without tuning to tiny validation differences |
 | December 6, 2026 | Learning-rate traces were stable and ended through normal early stopping | Run one batch-size control and one sequential weight-decay control; skip scheduler and SGD | Stage 4 retains coverage of gradient noise and regularization while cutting experiments that lack a data-driven trigger |
+| December 6, 2026 | Batch 32 failed the MAE guardrail and weight decay worsened both RMSE and MAE | Retain the original batch 64 and zero-decay recipe; close Stage 4 | The final recipe is frozen and scheduler/SGD are omitted because no unresolved optimization failure remains |
+| December 6, 2026 | Final-seed confirmation must vary training randomness without changing the engine partition | Add a separate `training_seed` while preserving split seed 541 | Seeds 541, 542, and 543 measure initialization/minibatch variation on identical data |

@@ -1,0 +1,17 @@
+{
+  "stage": "stage5_final_seed_confirmation",
+  "split_seed": 541,
+  "validation_fraction": 0.2,
+  "training_seeds": [541, 542, 543],
+  "new_training_seeds": [542, 543],
+  "maximum_window_length": 50,
+  "minimum_history": 30,
+  "learning_rate": 0.001,
+  "batch_size": 64,
+  "weight_decay": 0.0,
+  "maximum_epochs": 60,
+  "early_stopping_patience": 10,
+  "minimum_validation_loss_change": 0.0001,
+  "hidden_width": 32,
+  "prediction_clipping": "none"
+}

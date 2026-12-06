@@ -41,7 +41,7 @@ def fit_regressor(
     """Train one model and return raw-scale validation predictions and traces."""
 
     run_dir.mkdir(parents=True, exist_ok=True)
-    seed = int(config["split_seed"])
+    seed = int(config.get("training_seed", config["split_seed"]))
     set_reproducible_seed(seed)
     model.to(device)
 
@@ -206,6 +206,7 @@ def fit_regressor(
     )
     predictions = predictions_scaled * target_deviation + target_mean
     trace = {
+        "training_seed": seed,
         "best_epoch": best_epoch,
         "epochs_completed": len(history),
         "best_validation_mse_standardized": best_validation_loss,

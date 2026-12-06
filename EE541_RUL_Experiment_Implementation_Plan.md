@@ -205,6 +205,8 @@ Begin with the learning-rate screen only. Compare Adam rates 0.0003 and 0.003 wi
 
 Complete Stage 4 with two sequential one-factor controls. First compare batch size 32 with the selected batch size 64. Then compare weight decay 0.0001 with zero using whichever batch size the first control selects. Apply the same 1% RMSE and safety guardrails. Stop after these two fits: the traces show normal early stopping rather than instability or an unresolved late plateau, so neither SGD nor a scheduler is justified.
 
+**Executed final controls:** retain batch size 64 and zero weight decay. Batch 32 improved RMSE by only 0.27%, increased MAE by 1.19%, and took longer. Weight decay 0.0001 worsened RMSE by 2.36% and MAE by 2.41%. Stage 4 is closed. Freeze the shallow adaptive-W50 model with Adam, learning rate 0.001, batch size 64, and zero weight decay.
+
 ## Stage 5: Confirm the selected model
 
 - Freeze architecture, window, features, target, preprocessing, optimizer, and training choices.
