@@ -53,6 +53,8 @@ def run_for_prefix(root: Path, prefix: str) -> Path:
 
 def read_predictions(path: Path) -> pd.DataFrame:
     frame = pd.read_csv(path)
+    if "true_rul" in frame and "actual_rul" not in frame:
+        frame = frame.rename(columns={"true_rul": "actual_rul"})
     if {"unit_id", "cycle", "actual_rul", "predicted_rul"} <= set(frame):
         return frame[["unit_id", "cycle", "actual_rul", "predicted_rul"]].copy()
     if {"unit_id", "last_observed_cycle", "actual_terminal_rul", "predicted_terminal_rul"} <= set(frame):
