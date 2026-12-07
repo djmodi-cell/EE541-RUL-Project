@@ -42,6 +42,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--baseline-dir", type=Path, help="Optional local Stage 1 artifact directory")
     parser.add_argument("--models-only", action="store_true", help="Skip cross-run groups absent from this input root")
+    parser.add_argument("--data-dir", type=Path, help="Optional FD001 directory for the dataset overview")
     return parser.parse_args()
 
 
@@ -201,6 +202,25 @@ def draw_occlusion(root: Path, output: Path) -> dict:
     return {"figure": str(output), "source": str(path)}
 
 
+def draw_dataset_overview(data_dir: Path, output: Path) -> dict:
+    path = data_dir / "train_FD001.txt"
+    data = pd.read_csv(path, sep=r"\s+", header=None)
+    if data.shape[1] != 26:
+        raise ValueError(f"Expected 26 FD001 columns in {path}; found {data.shape[1]}")
+    life = data.groupby(0)[1].max().rename("failure_cycle")
+    rul = data[0].map(life) - data[1]
+    fig, axes = plt.subplots(1, 2, figsize=(11, 4), constrained_layout=True)
+    axes[0].hist(life, bins=15, edgecolor="white")
+    axes[0].set(xlabel="Failure cycle", ylabel="Training engines", title=f"Engine lifetimes (n={len(life)})")
+    axes[1].hist(rul, bins=20, edgecolor="white")
+    axes[1].set(xlabel="True remaining cycles", ylabel="Training rows", title="RUL labels across all cycles")
+    fig.suptitle("FD001 training trajectories; row counts are not independent engines")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(output, dpi=150)
+    plt.close(fig)
+    return {"figure": str(output), "source": str(path), "engines": len(life), "rows": len(data)}
+
+
 def main() -> None:
     args = parse_args()
     args.output_dir.mkdir(parents=True, exist_ok=True)
@@ -240,6 +260,10 @@ def main() -> None:
         output = args.output_dir / "comparisons" / "stage1_baselines.png"
         manifest["comparisons"]["stage1_baselines"] = draw_comparison(
             args.baseline_dir.parent, output, "stage1_baselines", sources
+        )
+    if args.data_dir:
+        manifest["dataset_overview"] = draw_dataset_overview(
+            args.data_dir, args.output_dir / "dataset_overview.png"
         )
     (args.output_dir / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     print("TOTAL", len(manifest["models"]), "model panels and", len(manifest["comparisons"]), "comparison panels")
