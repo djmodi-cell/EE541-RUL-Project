@@ -74,6 +74,23 @@ def main():
     axes[1].set(xlabel='Validation engine failure cycle',ylabel='MAE (cycles)',title='Error by engine lifetime')
     for ax in axes: ax.legend()
     fig.savefig(out/'lifetime_error.png',dpi=150); plt.close(fig)
+    # Paired bootstrap samples whole engines, preserving within-engine dependence.
+    rng=np.random.default_rng(2541)
+    candidate_frames={f:pd.read_csv(a.run_dir/w['name']/'predictions.csv') for f,w in summary['winners'].items()}
+    left=candidate_frames['mlp']; right=candidate_frames['cnn']
+    joined=left.merge(right,on=['unit_id','cycle'],suffixes=('_mlp','_cnn'),validate='one_to_one')
+    assert np.allclose(joined.actual_rul_mlp,joined.actual_rul_cnn)
+    joined['se_mlp']=(joined.predicted_rul_mlp-joined.actual_rul_mlp)**2
+    joined['se_cnn']=(joined.predicted_rul_cnn-joined.actual_rul_cnn)**2
+    totals=joined.groupby('unit_id').agg(se_mlp=('se_mlp','sum'),se_cnn=('se_cnn','sum'),n=('cycle','size'))
+    ix=rng.integers(0,len(totals),size=(2000,len(totals)))
+    n=totals.n.to_numpy()[ix].sum(axis=1)
+    difference=np.sqrt(totals.se_cnn.to_numpy()[ix].sum(axis=1)/n)-np.sqrt(totals.se_mlp.to_numpy()[ix].sum(axis=1)/n)
+    uncertainty={'comparison':'CNN minus MLP RMSE; seed 541 selected configurations',
+        'engine_bootstrap_percentile_95_interval':np.quantile(difference,[.025,.975]).tolist(),
+        'replicates':2000,'seed':2541,
+        'limitation':'Descriptive uncertainty conditional on this reused validation set and selected candidates; does not correct selection bias.'}
+    (out/'engine_uncertainty.json').write_text(json.dumps(uncertainty,indent=2),encoding='utf-8')
     decisions=['# Diagnostic review before final selection','', 'This is post-test exploratory validation evidence. Negative values and upward steps are preserved. Sensor occlusion measures model dependence, not causality.','']
     for family,seed in summary['seed_summary'].items():
         decisions.append(f"- {family}: mean RMSE {seed['rmse_mean']:.4f}, SD {seed['rmse_sd']:.4f}; incumbent guardrails per seed: {seed.get('passes_incumbent_guardrails_each_seed')}. Candidate remains provisional pending review of trajectories and life-stage behavior.")
