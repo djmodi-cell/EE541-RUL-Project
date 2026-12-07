@@ -41,6 +41,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--runs-root", type=Path, required=True)
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--baseline-dir", type=Path, help="Optional local Stage 1 artifact directory")
+    parser.add_argument("--models-only", action="store_true", help="Skip cross-run groups absent from this input root")
     return parser.parse_args()
 
 
@@ -185,6 +186,21 @@ def draw_test_comparison(root: Path, output: Path) -> dict:
     return {"figure": str(output), "rows": len(matched), "sources": [str(base), str(cnn)]}
 
 
+def draw_occlusion(root: Path, output: Path) -> dict:
+    path = run_for_prefix(root, "stage6_analysis") / "channel_occlusion.csv"
+    data = pd.read_csv(path)
+    data = data[data.channel_type.eq("sensor")].sort_values("rmse_increase", ascending=False).head(15)
+    fig, ax = plt.subplots(figsize=(9, 6), constrained_layout=True)
+    ax.barh(data.channel.iloc[::-1], data.rmse_increase.iloc[::-1])
+    ax.axvline(0, color="black", linewidth=.8)
+    ax.set(xlabel="Change in validation RMSE when channel summaries are zeroed (cycles)",
+           title="Sensor occlusion: model dependence, not physical causality")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(output, dpi=150)
+    plt.close(fig)
+    return {"figure": str(output), "source": str(path)}
+
+
 def main() -> None:
     args = parse_args()
     args.output_dir.mkdir(parents=True, exist_ok=True)
@@ -196,7 +212,7 @@ def main() -> None:
         "The exploratory CNN test comparison was made after the selected model's official test result and did not drive model selection.",
     ]}
     roots = sorted(x for x in args.runs_root.iterdir() if x.is_dir())
-    if args.baseline_dir:
+    if args.baseline_dir and args.baseline_dir not in roots:
         roots.append(args.baseline_dir)
     for run in roots:
         if not any(run.rglob("*predictions.csv")) and not any(run.rglob("history.csv")):
@@ -210,12 +226,21 @@ def main() -> None:
             output = args.output_dir / run.name / model / "model_diagnostic.png"
             manifest["models"][key] = draw_model(source, output, key)
             print("MODEL", key, output)
-    for name, sources in GROUPS.items():
-        output = args.output_dir / "comparisons" / f"{name}.png"
-        manifest["comparisons"][name] = draw_comparison(args.runs_root, output, name, sources)
-        print("COMPARE", name, output)
-    output = args.output_dir / "comparisons" / "official_test_vs_exploratory_cnn.png"
-    manifest["comparisons"]["official_test_vs_exploratory_cnn"] = draw_test_comparison(args.runs_root, output)
+    if not args.models_only:
+        for name, sources in GROUPS.items():
+            output = args.output_dir / "comparisons" / f"{name}.png"
+            manifest["comparisons"][name] = draw_comparison(args.runs_root, output, name, sources)
+            print("COMPARE", name, output)
+        output = args.output_dir / "comparisons" / "official_test_vs_exploratory_cnn.png"
+        manifest["comparisons"]["official_test_vs_exploratory_cnn"] = draw_test_comparison(args.runs_root, output)
+        output = args.output_dir / "comparisons" / "sensor_occlusion.png"
+        manifest["comparisons"]["sensor_occlusion"] = draw_occlusion(args.runs_root, output)
+    if args.baseline_dir:
+        sources = [(name, args.baseline_dir.name, f"{name}/predictions.csv") for name in ("B0", "B1", "B2")]
+        output = args.output_dir / "comparisons" / "stage1_baselines.png"
+        manifest["comparisons"]["stage1_baselines"] = draw_comparison(
+            args.baseline_dir.parent, output, "stage1_baselines", sources
+        )
     (args.output_dir / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     print("TOTAL", len(manifest["models"]), "model panels and", len(manifest["comparisons"]), "comparison panels")
 
